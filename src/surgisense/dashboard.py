@@ -53,7 +53,7 @@ figcaption {{ font-size: 13px; margin-top: 6px; }}
 <dt>total</dt><dd>{summary['total_ms']:.1f} ms ({summary['fps']:.2f} FPS)</dd>
 <dt>hold / track</dt><dd>{summary['hold_frames']} / {summary['track_frames']}</dd>
 </dl>
-<p class="note">HOLD means confidence is below the validation threshold, so the assistant does not update its pose.</p>
+<p class="note">HOLD means confidence is below the threshold of the recorded run, so the assistant does not update its pose.</p>
 <div class="grid">{''.join(cards)}</div>
 </body></html>"""
     page = out / "index.html"

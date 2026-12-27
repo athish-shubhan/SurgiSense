@@ -18,7 +18,9 @@ A few thousand frames is a poor fit for a transformer. The comparison is a linea
 
 ## Simulation
 
-Gazebo, Webots, and Isaac were not installed. The disk is small, and a second simulator would not test a different rule. The assistant node steps one MuJoCo 3.3.7 two-link arm. Hold sets the position target to the current joints and clears velocity, so the arm does not coast into a new pose. If MuJoCo does not import, the node uses `integrate` and writes `kinematic` in the log.
+Gazebo, Webots, and Isaac were not installed. The disk is small, and a second simulator would not test a different rule. The assistant steps one MuJoCo 3.3.7 two-link arm. If MuJoCo does not import, a kinematic model runs instead and the log says `kinematic`.
+
+The first version of the arm had two faults. Joint limits written in radians were read as degrees, so most postures could not be reached. A hold froze the physics instead of braking, so "the arm does not move on hold" was true by construction. With both fixed, the explicit integrator diverged at the 10 ms timestep, because the critically damped servos are stiff on such light links. `implicitfast` is stable there, and tests check that every posture is reached and held.
 
 ## ROS
 
@@ -30,9 +32,9 @@ Fast DDS, including a UDP-only profile, reported zero subscribers on this Mac (t
 
 Longer write-ups for the two larger changes are in `docs/adr/`.
 
-- **Leave-one-video-out cross-validation.** The most important missing experiment. Validation and test share no tools, and both detectors score AP 0 on cadiere forceps in validation, so detector selection was decided by needle driver alone. Seven folds would turn one noisy comparison into seven paired ones. It needs 14 detector runs and was not run on this 8 GB machine. The faster validation pass (ADR 0002) removes most of the per-epoch overhead.
+- **Leave-one-video-out cross-validation.** The most important missing experiment. Validation and test share no tools, and both detectors score AP 0 on cadiere forceps in validation, so detector selection was decided by needle driver alone. The hold gate has the same problem: it is calibrated on two tools and used on others. Seven folds would turn one noisy comparison into seven paired ones. It needs 14 detector runs and was not run on this 8 GB machine. The faster validation pass (ADR 0002) removes most of the per-epoch overhead.
 - **A memory-mapped cache of resized frames.** Decoding and resizing the 640x512 JPEGs is about half of a training step (110 of 227 ms measured). It was not built or verified with the disk space available.
-- **Live inference inside ROS.** The ROS environment (`.rosenv`, Python 3.11, conda) has no torch, and the training environment (Python 3.10) has no rclpy. Perception replays the logged inference stream instead. Live inference is a packaging problem, not a design one.
+- **Live inference inside ROS.** The ROS environment (`.rosenv`, Python 3.11, conda) has no torch, and the training environment (Python 3.12) has no rclpy. Perception replays the logged inference stream instead. Live inference is a packaging problem, not a design one.
 - **Docker image for the ROS demo.** MPS is not available inside containers on macOS, and a `ros:jazzy` image with CPU torch could not be built and tested here. An unverified Dockerfile was left out.
 - **A single shared backbone for detection and presence.** The temporal encoder is a second, frozen MobileNet. Sharing the detector trunk needs retraining and a new comparison.
 - **A broker, Kubernetes or a model server.** One machine and three processes at 15 Hz; ROS 2 topics are already the transport.

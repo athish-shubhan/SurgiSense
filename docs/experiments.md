@@ -2,7 +2,7 @@
 
 Each training script writes `experiments/<id>/record.json` and `record.md`. The numbers below are copied from those records and from `evaluation/results.json`. Test metrics are not inside the training records, because the training scripts do not look at video 7 except to cache features.
 
-Hardware for the later runs: Python 3.10.14, PyTorch 2.14.0, macOS arm64, MPS available. The baseline detector process reported MPS unavailable and trained on CPU.
+The training runs are from September 2026 and were not repeated. Hardware: Python 3.10.14, PyTorch 2.14.0, macOS arm64, MPS available. The baseline detector process reported MPS unavailable and trained on CPU.
 
 ## 20260930-024057-baseline
 
@@ -34,7 +34,7 @@ Hypothesis: a GRU over frozen frame features beats a linear frame classifier on 
 
 Feature extraction: 96.7 s for train, validation, and test. Frame-head validation macro-F1: 0.491. GRU window 4: 0.422. GRU window 16: 0.493. Window 16 is `checkpoints/temporal_best.pt`.
 
-Test macro-F1, from `evaluate`: frame head 0.234, window 16 0.294. Test predicted flicker: 0.053 and 0.019. Window 4 was not evaluated on the test clip.
+These validation numbers average over the tools that occur or were predicted (four here), so a tool predicted by mistake counts as 0. `evaluate` now averages over the tools in the clip and lists false alarms on the others separately: validation 0.982 and 0.986, test 0.352 (frame head) and 0.515 (window 16). The ranking is the same. Test predicted flicker: 0.053 and 0.019. Window 4 was not evaluated on the test clip, and its checkpoint is no longer kept.
 
 ## Independent CPU re-check (2026-11-05)
 
@@ -58,12 +58,12 @@ kernels, or JPEG decoding on a different OpenCV build) was not isolated. The tem
 re-checked, because the sandbox could not download the ImageNet MobileNetV3 weights that feature extraction
 needs. The recorded figures above are unchanged.
 
-## Evaluation and the arm
+## Evaluation, gate and arm (2026-12-24)
 
-`evaluation/report.md` is the comparison table. `evaluation/results.json` is the same content with per-class average precision, the threshold sweep, and the confusion matrix.
+Python 3.12, PyTorch 2.14.0, MPS, the September checkpoints. `evaluate` reproduced the recorded mAP values above to three decimals.
 
-Inference profile (`evaluation/inference/summary.json`): 67.1 ms/frame, 14.9 FPS, 863 timed frames, checkpoint `detector_aug_best.pt`, threshold 0.35, 454 hold frames, 417 track frames.
+- **Gate** (`evaluation/gate_report.json`, `threshold.json`): no threshold met the rule. See `docs/research.md`.
+- **Inference** (`evaluation/inference/summary.json`): `infer --threshold 0.35`, 22.5 ms per frame, 863 timed frames, 417 track and 454 hold.
+- **Arm** (`evaluation/simulation/`): `simulate` on that log with MuJoCo, without ROS. `nominal.json` is an uninterrupted run; `stall.json` cuts the camera for two seconds after frame 300.
 
-Simulation (`evaluation/sim_frames/trajectory.json`): MuJoCo, 871 steps.
-
-ROS 2 replay (`evaluation/sim_frames/ros_trajectory.json`): MuJoCo, 871 frames, 417 track, 454 hold. Hold frames do not move the joints.
+Earlier ROS 2 recordings were removed. They came from the arm model with the two faults described in `docs/decisions.md`, and ROS was not available to record them again.

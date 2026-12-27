@@ -3,8 +3,8 @@
     python -m surgisense replay            # writes evaluation/replay.gif from evaluation/inference/predictions.jsonl
 
 The log holds everything drawn here. The endoscope frames themselves are not
-shown: the SurgVU terms do not allow redistributing them, so each box is drawn
-on an empty 640x512 frame.
+shown: they belong to the SurgVU authors, and no licence to redistribute them
+was found, so each box is drawn on an empty 640x512 frame.
 """
 
 from __future__ import annotations
@@ -135,7 +135,7 @@ def render(records: list[dict], threshold: float, start: int, count: int, out: P
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--log", type=Path, default=Path("evaluation/inference/predictions.jsonl"))
-    ap.add_argument("--threshold-file", type=Path, default=Path("evaluation/threshold.json"))
+    ap.add_argument("--summary", type=Path, default=Path("evaluation/inference/summary.json"), help="where infer wrote the threshold it used")
     ap.add_argument("--out", type=Path, default=Path("evaluation/replay.gif"))
     ap.add_argument("--start", type=int, default=290, help="first frame of the replayed segment")
     ap.add_argument("--frames", type=int, default=230)
@@ -143,7 +143,7 @@ def main() -> None:
     args = ap.parse_args()
 
     records = load_log(args.log)
-    threshold = float(json.loads(args.threshold_file.read_text())["threshold"])
+    threshold = float(json.loads(args.summary.read_text())["threshold"])
     n = render(records, threshold, args.start, args.frames, args.out, args.fps)
     print(f"wrote {args.out}: {n} frames, {args.out.stat().st_size / 1e6:.1f} MB")
 

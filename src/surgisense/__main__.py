@@ -13,6 +13,7 @@ def main() -> None:
         "train-detector": "surgisense.train_detector",
         "train-temporal": "surgisense.train_temporal",
         "evaluate": "surgisense.evaluate",
+        "gate-report": "surgisense.gate_report",
         "infer": "surgisense.infer",
         "simulate": "surgisense.simulate",
         "dashboard": "surgisense.dashboard",

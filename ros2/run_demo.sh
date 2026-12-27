@@ -9,7 +9,7 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 if [[ ! -x .rosenv/bin/python ]]; then
-  echo "ROS 2 env missing at .rosenv. See docs/architecture.md." >&2
+  echo "ROS 2 env missing at .rosenv. See \"Run it\" in README.md." >&2
   exit 1
 fi
 if [[ -f .rosenv/setup.bash ]]; then
@@ -27,9 +27,11 @@ PY=".rosenv/bin/python"
 RATE="${1:-15}"
 shift || true
 LOG="${ASSISTANT_LOG:-evaluation/ros/assistant_log.json}"
-"$PY" ros2/context_node.py &
+# The calibrated gate holds on every frame (evaluation/report.md), so the demo uses the uncalibrated 0.35.
+THRESHOLD="${THRESHOLD:-0.35}"
+"$PY" ros2/context_node.py --threshold "$THRESHOLD" &
 CTX=$!
-"$PY" ros2/assistant_node.py --log "$LOG" &
+"$PY" ros2/assistant_node.py --threshold "$THRESHOLD" --log "$LOG" &
 ARM=$!
 sleep 3
 "$PY" ros2/perception_node.py --rate "$RATE" ${@+"$@"} &

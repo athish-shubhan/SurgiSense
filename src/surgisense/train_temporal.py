@@ -117,8 +117,6 @@ def main() -> None:
         losses = train_head(model, xtr, ytr, tcfg["epochs"], tcfg["lr"], tcfg["weight_decay"], dev, tcfg["batch_size"])
         pred = predict_split(model, xva, dev, tcfg["batch_size"])
         report = multilabel_report(pred, yva, CLASSES)
-        path = f"checkpoints/temporal_w{window}.pt"
-        torch.save({"model": model.state_dict(), "window": window, "hidden": tcfg["hidden"], "dim": xtr.shape[-1], "kind": "gru"}, path)
         results["windows"][str(window)] = {"val_macro_f1": report["macro_f1"], "exact_match": report["exact_match"], "final_loss": losses[-1]}
         print(f"window {window} val macro-F1 {report['macro_f1']:.3f}")
         if report["macro_f1"] > best_f1:

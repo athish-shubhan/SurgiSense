@@ -1,0 +1,17 @@
+{
+  "threshold": 0.35,
+  "stall_after": 300,
+  "stall_seconds": 2.0,
+  "backend": "mujoco",
+  "frames": 871,
+  "messages_accepted": 871,
+  "ticks": 3025,
+  "ticks_by_reason": {
+    "confident": 1399,
+    "uncertain": 1524,
+    "stale": 102
+  },
+  "holds_after_tracking": 113,
+  "max_travel_after_hold_rad": 0.1629,
+  "max_offset_after_1s_hold_rad": 0.0
+}

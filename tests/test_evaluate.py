@@ -6,9 +6,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-import torch
 import yaml
 from PIL import Image
+
+torch = pytest.importorskip("torch")
 
 from surgisense import evaluate
 from surgisense.data import CLASSES
@@ -98,3 +99,10 @@ def test_features_are_extracted_once_then_reused(tmp_path):
     again = evaluate.load_or_extract_features(path, splits, "cpu", CFG, extract_fn=fake_extract)
     assert len(calls) == 2  # cached, not re-extracted
     assert torch.equal(again["val"], feats["val"])
+
+
+def test_a_feature_cache_of_the_wrong_length_is_refused(tmp_path):
+    path = tmp_path / "features.pt"
+    torch.save({"val": torch.ones(2, 5), "test": torch.ones(2, 5)}, path)
+    with pytest.raises(SystemExit, match="2 test rows"):
+        evaluate.load_or_extract_features(path, {"val": [{}] * 2, "test": [{}] * 3}, "cpu", CFG)

@@ -6,8 +6,12 @@ build-backend = "setuptools.build_meta"
 name = "surgisense"
 version = "1.0.0"
 description = "Temporal surgical tool localization with an uncertainty-gated ROS 2 assistant."
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 readme = "README.md"
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
 
 [tool.setuptools.packages.find]
 where = ["src"]

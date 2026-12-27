@@ -1,7 +1,10 @@
 """Box decoding and NMS in the detector's post-processing."""
 
-import torch
+import pytest
 
+torch = pytest.importorskip("torch")
+
+from surgisense.context import gate, tools_from
 from surgisense.detector import decode_boxes, predict
 
 
@@ -53,3 +56,13 @@ def test_predict_runs_nms_per_class():
     pred[0, 3, 0, 0] = 100.0   # ... and the first one's right, so the boxes overlap heavily
     dets = predict(pred, (16, 32))[0]
     assert sorted(dets["labels"].tolist()) == [0, 1]
+
+
+@pytest.mark.parametrize("channel", [0, 2])  # objectness (so the score), and a box side
+def test_one_broken_cell_beside_a_good_one_holds_the_frame(channel):
+    pred = torch.zeros(1, 1 + 1 + 4, 1, 2)
+    pred[0, 0] = 10.0
+    pred[0, channel, 0, 1] = float("nan")
+    dets = predict(pred, (16, 32))[0]
+    tools = tools_from(dets["boxes"], dets["scores"], dets["labels"], ["needle driver"])
+    assert gate(tools, {"needle driver": 0.9}) == (None, 0.0)

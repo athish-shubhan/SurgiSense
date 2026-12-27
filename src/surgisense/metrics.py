@@ -137,11 +137,17 @@ def precision_recall(samples: list[dict], iou_thr: float, score_thr: float) -> d
 
 
 def multilabel_report(pred: torch.Tensor, target: torch.Tensor, names: list[str]) -> dict:
-    """pred and target are N,C probabilities / binary."""
+    """pred and target are N,C probabilities / binary.
+
+    Macro-F1 averages over the classes that occur in `target`, so two models scored on the same
+    frames are averaged over the same classes. A class that never occurs has no F1; the frames
+    where it was predicted anyway are counted in `absent_class_false_alarms`.
+    """
     pred_b = pred >= 0.5
     target_b = target >= 0.5
     per_class = []
     f1s = []
+    false_alarms = {}
     for c, name in enumerate(names):
         tp = int((pred_b[:, c] & target_b[:, c]).sum())
         fp = int((pred_b[:, c] & ~target_b[:, c]).sum())
@@ -150,7 +156,9 @@ def multilabel_report(pred: torch.Tensor, target: torch.Tensor, names: list[str]
         recall = tp / (tp + fn) if tp + fn else 0.0
         f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
         support = int(target_b[:, c].sum())
-        if support == 0 and tp + fp == 0:
+        if support == 0:
+            if fp:
+                false_alarms[name] = fp
             continue
         f1s.append(f1)
         per_class.append(
@@ -161,6 +169,7 @@ def multilabel_report(pred: torch.Tensor, target: torch.Tensor, names: list[str]
         "macro_f1": sum(f1s) / len(f1s) if f1s else 0.0,
         "exact_match": exact,
         "per_class": per_class,
+        "absent_class_false_alarms": false_alarms,
     }
 
 

@@ -1,0 +1,734 @@
+{
+  "chosen": {
+    "threshold": 1.01,
+    "found": false,
+    "rule": "lowest threshold where the 95% upper bound of the wrong rate is at most 0.1 on at least 30 frames from at least 36 blocks of 30",
+    "sweep": [
+      {
+        "threshold": 0.05,
+        "tracked": 512,
+        "coverage": 1.0,
+        "wrong": 166,
+        "wrong_rate": 0.32421875,
+        "wrong_rate_95": [
+          0.2285044887609649,
+          0.582323711001838
+        ],
+        "blocks": 18
+      },
+      {
+        "threshold": 0.1,
+        "tracked": 512,
+        "coverage": 1.0,
+        "wrong": 166,
+        "wrong_rate": 0.32421875,
+        "wrong_rate_95": [
+          0.2285044887609649,
+          0.582323711001838
+        ],
+        "blocks": 18
+      },
+      {
+        "threshold": 0.15,
+        "tracked": 509,
+        "coverage": 0.994140625,
+        "wrong": 163,
+        "wrong_rate": 0.32023575638506874,
+        "wrong_rate_95": [
+          0.22221059972105997,
+          0.5780695379902909
+        ],
+        "blocks": 18
+      },
+      {
+        "threshold": 0.2,
+        "tracked": 502,
+        "coverage": 0.98046875,
+        "wrong": 160,
+        "wrong_rate": 0.3187250996015936,
+        "wrong_rate_95": [
+          0.2219879746835443,
+          0.5765303044021416
+        ],
+        "blocks": 18
+      },
+      {
+        "threshold": 0.25,
+        "tracked": 476,
+        "coverage": 0.9296875,
+        "wrong": 146,
+        "wrong_rate": 0.3067226890756303,
+        "wrong_rate_95": [
+          0.21092722039473685,
+          0.5647088966053404
+        ],
+        "blocks": 18
+      },
+      {
+        "threshold": 0.3,
+        "tracked": 427,
+        "coverage": 0.833984375,
+        "wrong": 114,
+        "wrong_rate": 0.26697892271662765,
+        "wrong_rate_95": [
+          0.17480938416422287,
+          0.5246976650793351
+        ],
+        "blocks": 18
+      },
+      {
+        "threshold": 0.35,
+        "tracked": 350,
+        "coverage": 0.68359375,
+        "wrong": 71,
+        "wrong_rate": 0.20285714285714285,
+        "wrong_rate_95": [
+          0.10819263430361928,
+          0.4568170336320616
+        ],
+        "blocks": 18
+      },
+      {
+        "threshold": 0.4,
+        "tracked": 278,
+        "coverage": 0.54296875,
+        "wrong": 48,
+        "wrong_rate": 0.17266187050359713,
+        "wrong_rate_95": [
+          0.07093809655380287,
+          0.42267919991557457
+        ],
+        "blocks": 18
+      },
+      {
+        "threshold": 0.45,
+        "tracked": 210,
+        "coverage": 0.41015625,
+        "wrong": 34,
+        "wrong_rate": 0.1619047619047619,
+        "wrong_rate_95": [
+          0.04948683892779522,
+          0.41026321784665704
+        ],
+        "blocks": 18
+      },
+      {
+        "threshold": 0.5,
+        "tracked": 138,
+        "coverage": 0.26953125,
+        "wrong": 22,
+        "wrong_rate": 0.15942028985507245,
+        "wrong_rate_95": [
+          0.022723000683527,
+          0.4073946089804994
+        ],
+        "blocks": 18
+      },
+      {
+        "threshold": 0.55,
+        "tracked": 99,
+        "coverage": 0.193359375,
+        "wrong": 9,
+        "wrong_rate": 0.09090909090909091,
+        "wrong_rate_95": [
+          0.01868726202838352,
+          0.32259383014937476
+        ],
+        "blocks": 18
+      },
+      {
+        "threshold": 0.6,
+        "tracked": 55,
+        "coverage": 0.107421875,
+        "wrong": 4,
+        "wrong_rate": 0.07272727272727272,
+        "wrong_rate_95": [
+          0.0,
+          0.32808378124063176
+        ],
+        "blocks": 15
+      },
+      {
+        "threshold": 0.65,
+        "tracked": 28,
+        "coverage": 0.0546875,
+        "wrong": 0,
+        "wrong_rate": 0.0,
+        "wrong_rate_95": [
+          0.0,
+          0.30849710781876083
+        ],
+        "blocks": 10
+      },
+      {
+        "threshold": 0.7,
+        "tracked": 16,
+        "coverage": 0.03125,
+        "wrong": 0,
+        "wrong_rate": 0.0,
+        "wrong_rate_95": [
+          0.0,
+          0.4592581264399005
+        ],
+        "blocks": 6
+      },
+      {
+        "threshold": 0.75,
+        "tracked": 2,
+        "coverage": 0.00390625,
+        "wrong": 0,
+        "wrong_rate": 0.0,
+        "wrong_rate_95": [
+          0.0,
+          0.841886116991581
+        ],
+        "blocks": 2
+      },
+      {
+        "threshold": 0.8,
+        "tracked": 0,
+        "coverage": 0.0,
+        "wrong": 0,
+        "wrong_rate": null,
+        "wrong_rate_95": null,
+        "blocks": 0
+      },
+      {
+        "threshold": 0.85,
+        "tracked": 0,
+        "coverage": 0.0,
+        "wrong": 0,
+        "wrong_rate": null,
+        "wrong_rate_95": null,
+        "blocks": 0
+      },
+      {
+        "threshold": 0.9,
+        "tracked": 0,
+        "coverage": 0.0,
+        "wrong": 0,
+        "wrong_rate": null,
+        "wrong_rate_95": null,
+        "blocks": 0
+      },
+      {
+        "threshold": 0.95,
+        "tracked": 0,
+        "coverage": 0.0,
+        "wrong": 0,
+        "wrong_rate": null,
+        "wrong_rate_95": null,
+        "blocks": 0
+      }
+    ]
+  },
+  "splits": {
+    "val": {
+      "frames": 512,
+      "tool_not_in_frame": {
+        "threshold": 1.01,
+        "tracked": 0,
+        "coverage": 0.0,
+        "wrong": 0,
+        "wrong_rate": null,
+        "wrong_rate_95": null,
+        "blocks": 0
+      },
+      "tool_not_found_at_iou_0.5": {
+        "threshold": 1.01,
+        "tracked": 0,
+        "coverage": 0.0,
+        "wrong": 0,
+        "wrong_rate": null,
+        "wrong_rate_95": null,
+        "blocks": 0
+      },
+      "wrong_tools": {},
+      "demo": {
+        "threshold": 0.35,
+        "tracked": 350,
+        "coverage": 0.68359375,
+        "wrong": 4,
+        "wrong_rate": 0.011428571428571429,
+        "wrong_rate_95": [
+          0.0,
+          0.20628765640650254
+        ],
+        "blocks": 18
+      },
+      "curve": [
+        {
+          "threshold": 0.05,
+          "tracked": 512,
+          "coverage": 1.0,
+          "wrong": 20,
+          "wrong_rate": 0.0390625,
+          "wrong_rate_95": [
+            0.011717837324766354,
+            0.24925479721649615
+          ],
+          "blocks": 18
+        },
+        {
+          "threshold": 0.1,
+          "tracked": 512,
+          "coverage": 1.0,
+          "wrong": 20,
+          "wrong_rate": 0.0390625,
+          "wrong_rate_95": [
+            0.011717837324766354,
+            0.24925479721649615
+          ],
+          "blocks": 18
+        },
+        {
+          "threshold": 0.15,
+          "tracked": 509,
+          "coverage": 0.994140625,
+          "wrong": 18,
+          "wrong_rate": 0.03536345776031434,
+          "wrong_rate_95": [
+            0.007857395014734774,
+            0.2438011838840239
+          ],
+          "blocks": 18
+        },
+        {
+          "threshold": 0.2,
+          "tracked": 502,
+          "coverage": 0.98046875,
+          "wrong": 17,
+          "wrong_rate": 0.03386454183266932,
+          "wrong_rate_95": [
+            0.0063025210084033615,
+            0.2415675085874749
+          ],
+          "blocks": 18
+        },
+        {
+          "threshold": 0.25,
+          "tracked": 476,
+          "coverage": 0.9296875,
+          "wrong": 13,
+          "wrong_rate": 0.0273109243697479,
+          "wrong_rate_95": [
+            0.0,
+            0.2314895257864689
+          ],
+          "blocks": 18
+        },
+        {
+          "threshold": 0.3,
+          "tracked": 427,
+          "coverage": 0.833984375,
+          "wrong": 11,
+          "wrong_rate": 0.02576112412177986,
+          "wrong_rate_95": [
+            0.0,
+            0.22905982958603527
+          ],
+          "blocks": 18
+        },
+        {
+          "threshold": 0.35,
+          "tracked": 350,
+          "coverage": 0.68359375,
+          "wrong": 4,
+          "wrong_rate": 0.011428571428571429,
+          "wrong_rate_95": [
+            0.0,
+            0.20628765640650254
+          ],
+          "blocks": 18
+        },
+        {
+          "threshold": 0.4,
+          "tracked": 278,
+          "coverage": 0.54296875,
+          "wrong": 0,
+          "wrong_rate": 0.0,
+          "wrong_rate_95": [
+            0.0,
+            0.18530196813785227
+          ],
+          "blocks": 18
+        },
+        {
+          "threshold": 0.45,
+          "tracked": 210,
+          "coverage": 0.41015625,
+          "wrong": 0,
+          "wrong_rate": 0.0,
+          "wrong_rate_95": [
+            0.0,
+            0.18530196813785227
+          ],
+          "blocks": 18
+        },
+        {
+          "threshold": 0.5,
+          "tracked": 138,
+          "coverage": 0.26953125,
+          "wrong": 0,
+          "wrong_rate": 0.0,
+          "wrong_rate_95": [
+            0.0,
+            0.18530196813785227
+          ],
+          "blocks": 18
+        },
+        {
+          "threshold": 0.55,
+          "tracked": 99,
+          "coverage": 0.193359375,
+          "wrong": 0,
+          "wrong_rate": 0.0,
+          "wrong_rate_95": [
+            0.0,
+            0.18530196813785227
+          ],
+          "blocks": 18
+        },
+        {
+          "threshold": 0.6,
+          "tracked": 55,
+          "coverage": 0.107421875,
+          "wrong": 0,
+          "wrong_rate": 0.0,
+          "wrong_rate_95": [
+            0.0,
+            0.2180193609105341
+          ],
+          "blocks": 15
+        },
+        {
+          "threshold": 0.65,
+          "tracked": 28,
+          "coverage": 0.0546875,
+          "wrong": 0,
+          "wrong_rate": 0.0,
+          "wrong_rate_95": [
+            0.0,
+            0.30849710781876083
+          ],
+          "blocks": 10
+        },
+        {
+          "threshold": 0.7,
+          "tracked": 16,
+          "coverage": 0.03125,
+          "wrong": 0,
+          "wrong_rate": 0.0,
+          "wrong_rate_95": [
+            0.0,
+            0.4592581264399005
+          ],
+          "blocks": 6
+        },
+        {
+          "threshold": 0.75,
+          "tracked": 2,
+          "coverage": 0.00390625,
+          "wrong": 0,
+          "wrong_rate": 0.0,
+          "wrong_rate_95": [
+            0.0,
+            0.841886116991581
+          ],
+          "blocks": 2
+        },
+        {
+          "threshold": 0.8,
+          "tracked": 0,
+          "coverage": 0.0,
+          "wrong": 0,
+          "wrong_rate": null,
+          "wrong_rate_95": null,
+          "blocks": 0
+        },
+        {
+          "threshold": 0.85,
+          "tracked": 0,
+          "coverage": 0.0,
+          "wrong": 0,
+          "wrong_rate": null,
+          "wrong_rate_95": null,
+          "blocks": 0
+        },
+        {
+          "threshold": 0.9,
+          "tracked": 0,
+          "coverage": 0.0,
+          "wrong": 0,
+          "wrong_rate": null,
+          "wrong_rate_95": null,
+          "blocks": 0
+        },
+        {
+          "threshold": 0.95,
+          "tracked": 0,
+          "coverage": 0.0,
+          "wrong": 0,
+          "wrong_rate": null,
+          "wrong_rate_95": null,
+          "blocks": 0
+        }
+      ]
+    },
+    "test": {
+      "frames": 871,
+      "tool_not_in_frame": {
+        "threshold": 1.01,
+        "tracked": 0,
+        "coverage": 0.0,
+        "wrong": 0,
+        "wrong_rate": null,
+        "wrong_rate_95": null,
+        "blocks": 0
+      },
+      "tool_not_found_at_iou_0.5": {
+        "threshold": 1.01,
+        "tracked": 0,
+        "coverage": 0.0,
+        "wrong": 0,
+        "wrong_rate": null,
+        "wrong_rate_95": null,
+        "blocks": 0
+      },
+      "wrong_tools": {},
+      "demo": {
+        "threshold": 0.35,
+        "tracked": 410,
+        "coverage": 0.4707233065442021,
+        "wrong": 88,
+        "wrong_rate": 0.2146341463414634,
+        "wrong_rate_95": [
+          0.062495941558441556,
+          0.40638091647269436
+        ],
+        "blocks": 29
+      },
+      "curve": [
+        {
+          "threshold": 0.05,
+          "tracked": 871,
+          "coverage": 1.0,
+          "wrong": 195,
+          "wrong_rate": 0.22388059701492538,
+          "wrong_rate_95": [
+            0.10907003444316878,
+            0.4129862835695349
+          ],
+          "blocks": 30
+        },
+        {
+          "threshold": 0.1,
+          "tracked": 867,
+          "coverage": 0.9954075774971297,
+          "wrong": 192,
+          "wrong_rate": 0.22145328719723184,
+          "wrong_rate_95": [
+            0.10726334651507663,
+            0.41021006091471707
+          ],
+          "blocks": 30
+        },
+        {
+          "threshold": 0.15,
+          "tracked": 796,
+          "coverage": 0.9138920780711826,
+          "wrong": 163,
+          "wrong_rate": 0.20477386934673367,
+          "wrong_rate_95": [
+            0.09532465299532858,
+            0.3915288592034924
+          ],
+          "blocks": 30
+        },
+        {
+          "threshold": 0.2,
+          "tracked": 709,
+          "coverage": 0.8140068886337543,
+          "wrong": 139,
+          "wrong_rate": 0.19605077574047955,
+          "wrong_rate_95": [
+            0.08138445312227607,
+            0.3817936540480469
+          ],
+          "blocks": 30
+        },
+        {
+          "threshold": 0.25,
+          "tracked": 617,
+          "coverage": 0.7083811710677382,
+          "wrong": 122,
+          "wrong_rate": 0.19773095623987033,
+          "wrong_rate_95": [
+            0.07280787029287626,
+            0.3835750020106235
+          ],
+          "blocks": 30
+        },
+        {
+          "threshold": 0.3,
+          "tracked": 518,
+          "coverage": 0.5947187141216992,
+          "wrong": 110,
+          "wrong_rate": 0.21235521235521235,
+          "wrong_rate_95": [
+            0.07428510174264721,
+            0.40388176288045213
+          ],
+          "blocks": 29
+        },
+        {
+          "threshold": 0.35,
+          "tracked": 410,
+          "coverage": 0.4707233065442021,
+          "wrong": 88,
+          "wrong_rate": 0.2146341463414634,
+          "wrong_rate_95": [
+            0.062495941558441556,
+            0.40638091647269436
+          ],
+          "blocks": 29
+        },
+        {
+          "threshold": 0.4,
+          "tracked": 332,
+          "coverage": 0.3811710677382319,
+          "wrong": 76,
+          "wrong_rate": 0.2289156626506024,
+          "wrong_rate_95": [
+            0.05569561364643332,
+            0.43012978563112103
+          ],
+          "blocks": 29
+        },
+        {
+          "threshold": 0.45,
+          "tracked": 266,
+          "coverage": 0.30539609644087257,
+          "wrong": 59,
+          "wrong_rate": 0.22180451127819548,
+          "wrong_rate_95": [
+            0.0499780701754386,
+            0.4303522783305983
+          ],
+          "blocks": 28
+        },
+        {
+          "threshold": 0.5,
+          "tracked": 202,
+          "coverage": 0.23191733639494833,
+          "wrong": 40,
+          "wrong_rate": 0.19801980198019803,
+          "wrong_rate_95": [
+            0.04272088353413655,
+            0.4058951114692452
+          ],
+          "blocks": 25
+        },
+        {
+          "threshold": 0.55,
+          "tracked": 141,
+          "coverage": 0.1618828932261768,
+          "wrong": 18,
+          "wrong_rate": 0.1276595744680851,
+          "wrong_rate_95": [
+            0.010096009600960097,
+            0.36046813870958544
+          ],
+          "blocks": 19
+        },
+        {
+          "threshold": 0.6,
+          "tracked": 97,
+          "coverage": 0.1113662456946039,
+          "wrong": 5,
+          "wrong_rate": 0.05154639175257732,
+          "wrong_rate_95": [
+            0.0,
+            0.31158315074011145
+          ],
+          "blocks": 14
+        },
+        {
+          "threshold": 0.65,
+          "tracked": 60,
+          "coverage": 0.06888633754305395,
+          "wrong": 2,
+          "wrong_rate": 0.03333333333333333,
+          "wrong_rate_95": [
+            0.0,
+            0.317280260658112
+          ],
+          "blocks": 12
+        },
+        {
+          "threshold": 0.7,
+          "tracked": 44,
+          "coverage": 0.0505166475315729,
+          "wrong": 2,
+          "wrong_rate": 0.045454545454545456,
+          "wrong_rate_95": [
+            0.0,
+            0.37531632466932463
+          ],
+          "blocks": 10
+        },
+        {
+          "threshold": 0.75,
+          "tracked": 18,
+          "coverage": 0.02066590126291619,
+          "wrong": 1,
+          "wrong_rate": 0.05555555555555555,
+          "wrong_rate_95": [
+            0.0,
+            0.5861431295616969
+          ],
+          "blocks": 5
+        },
+        {
+          "threshold": 0.8,
+          "tracked": 5,
+          "coverage": 0.0057405281285878304,
+          "wrong": 0,
+          "wrong_rate": 0.0,
+          "wrong_rate_95": [
+            0.0,
+            0.7075982261787134
+          ],
+          "blocks": 3
+        },
+        {
+          "threshold": 0.85,
+          "tracked": 0,
+          "coverage": 0.0,
+          "wrong": 0,
+          "wrong_rate": null,
+          "wrong_rate_95": null,
+          "blocks": 0
+        },
+        {
+          "threshold": 0.9,
+          "tracked": 0,
+          "coverage": 0.0,
+          "wrong": 0,
+          "wrong_rate": null,
+          "wrong_rate_95": null,
+          "blocks": 0
+        },
+        {
+          "threshold": 0.95,
+          "tracked": 0,
+          "coverage": 0.0,
+          "wrong": 0,
+          "wrong_rate": null,
+          "wrong_rate_95": null,
+          "blocks": 0
+        }
+      ]
+    }
+  }
+}

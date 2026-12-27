@@ -52,30 +52,6 @@ def assert_disjoint_splits(splits: dict) -> None:
             seen[vid] = name
 
 
-def parse_task_csv(text: str) -> list[dict]:
-    return _parse_csv(text, "groundtruth_taskname")
-
-
-def parse_tool_csv(text: str) -> list[dict]:
-    return _parse_csv(text, "groundtruth_toolname")
-
-
-def _parse_csv(text: str, required: str) -> list[dict]:
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    if not lines:
-        raise ValueError("empty label csv")
-    header = lines[0].split(",")
-    if required not in header:
-        raise ValueError(f"label csv missing {required}")
-    rows = []
-    for line in lines[1:]:
-        parts = line.split(",")
-        if len(parts) != len(header):
-            raise ValueError(f"label row has {len(parts)} fields, header has {len(header)}")
-        rows.append(dict(zip(header, parts)))
-    return rows
-
-
 def coco_to_records(coco: dict, video: str, split: str) -> tuple[list[dict], list[str]]:
     """Turn one clip's COCO dict into frame records. Skips unknown tool ids."""
     id_to_image = {im["id"]: im for im in coco["images"]}

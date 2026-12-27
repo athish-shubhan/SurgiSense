@@ -88,9 +88,10 @@ def test_multilabel_report_macro_f1_and_exact_match():
     pred = torch.tensor([[0.9, 0.1], [0.2, 0.8], [0.7, 0.1]])
     target = torch.tensor([[1.0, 0.0], [0.0, 0.0], [1.0, 0.0]])
     rep = multilabel_report(pred, target, ["a", "b"])
-    # a: F1 1.0. b: never present but predicted once, so it counts with F1 0.
-    assert [c["name"] for c in rep["per_class"]] == ["a", "b"]
-    assert rep["macro_f1"] == pytest.approx(0.5)
+    # b never occurs, so it has no F1 and cannot change the average; its false alarm is still reported.
+    assert [c["name"] for c in rep["per_class"]] == ["a"]
+    assert rep["macro_f1"] == 1.0
+    assert rep["absent_class_false_alarms"] == {"b": 1}
     assert rep["exact_match"] == pytest.approx(2 / 3)
 
 

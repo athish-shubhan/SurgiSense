@@ -151,6 +151,12 @@ def predict(
     for i in range(pred.shape[0]):
         prob, lab = cls_prob[i].max(dim=0)
         score = obj[i] * prob
+        # A broken box breaks its score too, and NaN passes the filter so that `gate` refuses the frame.
+        score = torch.where(boxes[i].isfinite().all(dim=-1), score, torch.nan)
+        broken = score.isnan()
+        if broken.any():  # NMS does not define an order for NaN, so return just the broken cells
+            out.append({"boxes": boxes[i][broken], "scores": score[broken], "labels": lab[broken]})
+            continue
         mask = score > score_thresh
         if not mask.any():
             out.append(_empty())

@@ -6,8 +6,6 @@ import argparse
 import json
 from pathlib import Path
 
-import yaml
-
 from surgisense.context import ContextTracker, Watchdog
 
 
@@ -20,29 +18,37 @@ def main() -> None:
     qos = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST, depth=20)
 
     p = argparse.ArgumentParser()
-    p.add_argument("--config", default="configs/default.yaml")
     p.add_argument("--threshold", type=float)
     args = p.parse_args()
-    cfg = yaml.safe_load(Path(args.config).read_text())
-    threshold = args.threshold if args.threshold is not None else cfg["uncertainty"]["threshold"]
-    thr_path = Path("evaluation/threshold.json")
-    if args.threshold is None and thr_path.exists():
-        threshold = json.loads(thr_path.read_text())["threshold"]
+    threshold = args.threshold
+    if threshold is None:
+        threshold = json.loads(Path("evaluation/threshold.json").read_text())["threshold"]
 
     rclpy.init()
     node = Node("context", enable_rosout=False, start_parameter_services=False)
     pub = node.create_publisher(String, "/surgical/context", qos)
+
     tracker = ContextTracker(threshold)
     # Ordering only. The history and enter/exit events assume frames in order.
     order = Watchdog(timeout_s=float("inf"))
 
+    invalid = 0
+
     def on_msg(msg: String) -> None:
-        raw = json.loads(msg.data)
-        if not order.accept(raw["video"], raw["frame"], 0.0):
+        nonlocal invalid
+        try:
+            raw = json.loads(msg.data)
+            envelope = {key: raw[key] for key in ("session", "seq", "published_at")}
+            if not order.accept(raw["session"], raw["seq"], 0.0):
+                return
+            state = tracker.update(raw)
+        except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError) as exc:
+            # Nothing is forwarded, so the assistant holds once its timeout passes.
+            invalid += 1
+            node.get_logger().error(f"unreadable perception message {invalid}: {type(exc).__name__}: {exc}")
             return
-        state = tracker.update(raw)
         out = String()
-        out.data = json.dumps({**state.to_dict(), "published_at": raw.get("published_at"), "context_rejected": order.rejected})
+        out.data = json.dumps({**state.to_dict(), **envelope, "context_rejected": order.rejected})
         pub.publish(out)
         print(f"context frame {state.frame} uncertain={state.uncertain} conf={state.confidence:.2f}", flush=True)
 

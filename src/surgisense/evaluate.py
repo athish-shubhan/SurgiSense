@@ -15,7 +15,8 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from surgisense.context import assistant_command, build_state
+from surgisense import gate_report
+from surgisense.context import gate, tools_from
 from surgisense.data import CLASSES, FrameDataset, collate, load_config, load_index, records_for_split
 from surgisense.detector import ToolDetector, predict
 from surgisense.experiment import device, hardware
@@ -43,7 +44,7 @@ def _clean(obj):
 def load_detector(path: Path, dev) -> tuple[torch.nn.Module, dict]:
     if not path.exists():
         raise SystemExit(f"missing checkpoint {path}. Train it before evaluation.")
-    ckpt = torch.load(path, map_location=dev, weights_only=False)
+    ckpt = torch.load(path, map_location=dev, weights_only=True)
     model = ToolDetector(len(CLASSES), pretrained=False)
     model.load_state_dict(ckpt["model"])
     model.to(dev).eval()
@@ -86,7 +87,7 @@ def collect(model, records, dev, cfg) -> list[dict]:
 
 
 def load_temporal(path: Path, dev):
-    ckpt = torch.load(path, map_location=dev, weights_only=False)
+    ckpt = torch.load(path, map_location=dev, weights_only=True)
     if ckpt["kind"] == "frame":
         model = FramePresence(ckpt["dim"], len(CLASSES))
     else:
@@ -171,22 +172,6 @@ def temporal_summary(records, probs, target) -> dict:
     return report
 
 
-def top_correct(sample) -> tuple[float, bool]:
-    if len(sample["pred_scores"]) == 0:
-        return 0.0, False
-    i = int(sample["pred_scores"].argmax())
-    score = float(sample["pred_scores"][i])
-    box = sample["pred_boxes"][i]
-    lab = int(sample["pred_labels"][i])
-    ok = False
-    for gt, gl in zip(sample["gt_boxes"], sample["gt_labels"]):
-        if int(gl) != lab:
-            continue
-        iou = _iou(box, gt)
-        ok = ok or iou >= 0.5
-    return score, ok
-
-
 def _iou(a, b) -> float:
     tl = torch.max(a[:2], b[:2])
     br = torch.min(a[2:], b[2:])
@@ -197,52 +182,49 @@ def _iou(a, b) -> float:
     return inter / (area_a + area_b - inter + 1e-7)
 
 
-def choose_threshold(samples, probs, cfg) -> dict:
+def gate_rows(samples, probs) -> list[dict]:
+    """What the gate chooses on each frame, and whether the ground truth agrees.
+
+    `present`: that tool is somewhere in the frame. `localized`: one of its boxes is also found at
+    IoU 0.5 by the detection that set the confidence.
+    """
     rows = []
-    confs, correct = [], []
     for sample, prob in zip(samples, probs):
-        score, ok = top_correct(sample)
-        if len(sample["pred_scores"]):
-            i = int(sample["pred_scores"].argmax())
-            score = min(score, float(prob[int(sample["pred_labels"][i])]))
-        confs.append(score)
-        correct.append(ok)
-    confs = np.asarray(confs)
-    correct = np.asarray(correct)
-    chosen = None
-    for t in np.round(np.arange(0.1, 0.95, 0.05), 2):
-        act = confs >= t
-        n = int(act.sum())
-        tp = int((act & correct).sum())
-        precision = tp / n if n else 0.0
-        recall = tp / max(int(correct.sum()), 1)
-        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
-        rows.append({"threshold": float(t), "frames": n, "precision": precision, "recall": recall, "f1": f1})
-        if chosen is None and precision >= cfg["uncertainty"]["min_precision"] and n >= cfg["uncertainty"]["min_frames"]:
-            chosen = float(t)
-    if chosen is None and rows:
-        chosen = max(rows, key=lambda r: (r["f1"], -r["threshold"]))["threshold"]
-    return {"threshold": chosen, "sweep": rows, "rule": "min(top detection score, temporal probability of that class)"}
+        tools = tools_from(sample["pred_boxes"], sample["pred_scores"], sample["pred_labels"], CLASSES)
+        tool, confidence = gate(tools, {name: float(p) for name, p in zip(CLASSES, prob)})
+        truth = [box for box, label in zip(sample["gt_boxes"], sample["gt_labels"]) if CLASSES[int(label)] == tool]
+        best = max((t for t in tools if t["name"] == tool), key=lambda t: t["score"], default=None)
+        rows.append(
+            {
+                "video": sample["video"],
+                "frame": sample["frame"],
+                "tool": tool,
+                "confidence": confidence,
+                "present": bool(truth),
+                "localized": best is not None and any(_iou(torch.tensor(best["box"]), box) >= 0.5 for box in truth),
+            }
+        )
+    return rows
 
 
-def confusion(samples, score_thr=0.05, iou_thr=0.5) -> np.ndarray:
+def _match(sample, score_thr=0.05, iou_thr=0.5) -> dict[int, str]:
+    """Ground-truth box index -> name of the detection matched to it, best scores first, whatever its class."""
+    matched: dict[int, str] = {}
+    for i in sample["pred_scores"].argsort(descending=True).tolist():
+        if float(sample["pred_scores"][i]) < score_thr:
+            continue
+        free = [(_iou(sample["pred_boxes"][i], gt), j) for j, gt in enumerate(sample["gt_boxes"]) if j not in matched]
+        best_iou, best_j = max(free, default=(0.0, -1))
+        if best_iou >= iou_thr:
+            matched[best_j] = CLASSES[int(sample["pred_labels"][i])]
+    return matched
+
+
+def confusion(samples) -> np.ndarray:
     mat = np.zeros((len(CLASSES), len(CLASSES)), dtype=np.int64)
     for sample in samples:
-        order = sample["pred_scores"].argsort(descending=True)
-        used = set()
-        for i in order.tolist():
-            if float(sample["pred_scores"][i]) < score_thr:
-                continue
-            best_iou, best_j = 0.0, -1
-            for j, gt in enumerate(sample["gt_boxes"]):
-                if j in used:
-                    continue
-                iou = _iou(sample["pred_boxes"][i], gt)
-                if iou > best_iou:
-                    best_iou, best_j = iou, j
-            if best_iou >= iou_thr and best_j >= 0:
-                used.add(best_j)
-                mat[int(sample["gt_labels"][best_j]), int(sample["pred_labels"][i])] += 1
+        for j, name in _match(sample).items():
+            mat[int(sample["gt_labels"][j]), CLASSES.index(name)] += 1
     return mat
 
 
@@ -256,97 +238,63 @@ def _scale_boxes(boxes, sx: float, sy: float):
 
 
 def failure_analysis(samples, model_hw: tuple[int, int]) -> dict:
-    misses = []
-    forceps = {"cadiere forceps", "bipolar forceps", "force bipolar", "needle driver"}
-    border = small = motion_miss = rare_miss = forceps_wrong = 0
-    border_n = small_n = 0
-    blur_hit, blur_miss = [], []
-    motion_hit, motion_miss_vals = [], []
-    prev = {}
+    """What happened to every ground-truth box at IoU 0.5 and score 0.05.
+
+    Each box is counted once: right tool, wrong tool (a box in the right place with another name) or missed.
+    The conditions overlap, so each has its own denominator and they do not add up to a total.
+    """
+    outcome = {name: {"right_tool": 0, "wrong_tool": 0, "missed": 0} for name in CLASSES}
+    named_as: dict[str, int] = {}
+    conditions = {k: [0, 0] for k in ("touches_border", "not_at_border", "under_32_px", "at_least_32_px", "motion_over_15", "motion_up_to_15")}
     examples = []
+    prev = {}
     for sample in samples:
         img = cv2.imread(sample["file"])
         if img is None:
-            continue
-        sx = img.shape[1] / model_hw[1]
-        sy = img.shape[0] / model_hw[0]
+            raise SystemExit(f"cannot read {sample['file']}")
+        height, width = img.shape[:2]
+        sx, sy = width / model_hw[1], height / model_hw[0]
         sample = {
             **sample,
             "gt_boxes": _scale_boxes(sample["gt_boxes"], sx, sy),
             "pred_boxes": _scale_boxes(sample["pred_boxes"], sx, sy),
         }
-        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-        blur = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-        prev_img = prev.get(sample["video"])
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32)
         motion = None
-        if prev_img is not None and prev_img[0] + 1 == sample["frame"]:
-            motion = float(np.mean(np.abs(gray.astype(np.float32) - prev_img[1])))
+        last = prev.get(sample["video"])
+        if last is not None and last[0] + 1 == sample["frame"]:
+            motion = float(np.mean(np.abs(gray - last[1])))
         prev[sample["video"]] = (sample["frame"], gray)
-        matched_gt = set()
-        order = sample["pred_scores"].argsort(descending=True)
-        pairs = []
-        for i in order.tolist():
-            if float(sample["pred_scores"][i]) < 0.05:
-                continue
-            best_iou, best_j = 0.0, -1
-            for j, gt in enumerate(sample["gt_boxes"]):
-                if j in matched_gt:
-                    continue
-                iou = _iou(sample["pred_boxes"][i], gt)
-                if iou > best_iou:
-                    best_iou, best_j = iou, j
-            if best_iou >= 0.5 and best_j >= 0:
-                matched_gt.add(best_j)
-                gt_name = CLASSES[int(sample["gt_labels"][best_j])]
-                pr_name = CLASSES[int(sample["pred_labels"][i])]
-                pairs.append((gt_name, pr_name, best_iou))
-                if gt_name in forceps and pr_name in forceps and gt_name != pr_name:
-                    forceps_wrong += 1
-                    examples.append((sample, "forceps_confusion", i))
-        for j, gt in enumerate(sample["gt_boxes"]):
-            x1, y1, x2, y2 = [float(v) for v in gt]
-            w, h = x2 - x1, y2 - y1
-            touches = x1 <= 2 or y1 <= 2 or x2 >= img.shape[1] - 2 or y2 >= img.shape[0] - 2
-            is_small = w < 32 or h < 32
-            border_n += int(touches)
-            small_n += int(is_small)
-            hit = j in matched_gt
-            (blur_hit if hit else blur_miss).append(blur)
+        matched = _match(sample)
+        for j, (box, label) in enumerate(zip(sample["gt_boxes"], sample["gt_labels"])):
+            name = CLASSES[int(label)]
+            x1, y1, x2, y2 = [float(v) for v in box]
+            border = x1 <= 2 or y1 <= 2 or x2 >= width - 2 or y2 >= height - 2
+            small = x2 - x1 < 32 or y2 - y1 < 32
+            missed = j not in matched
+            flags = ["touches_border" if border else "not_at_border", "under_32_px" if small else "at_least_32_px"]
             if motion is not None:
-                (motion_hit if hit else motion_miss_vals).append(motion)
-            if hit:
-                continue
-            name = CLASSES[int(sample["gt_labels"][j])]
-            if touches:
-                border += 1
-                examples.append((sample, "border", j))
-            if is_small:
-                small += 1
-                examples.append((sample, "small", j))
-            if motion is not None and motion > 15:
-                motion_miss += 1
-                examples.append((sample, "motion", j))
-            if name in {"vessel sealer", "grasping retractor", "clip applier"}:
-                rare_miss += 1
-                examples.append((sample, "rare", j))
-            misses.append({"image": sample["image_id"], "class": name, "blur": blur, "motion": motion, "border": touches, "small": is_small})
-    saved = _save_examples(examples)
-    def med(xs):
-        return float(np.median(xs)) if xs else None
+                flags.append("motion_over_15" if motion > 15 else "motion_up_to_15")
+            for flag in flags:
+                conditions[flag][0] += int(missed)
+                conditions[flag][1] += 1
+            if missed:
+                outcome[name]["missed"] += 1
+                kinds = [k for k, on in (("border", border), ("small", small), ("motion", motion is not None and motion > 15)) if on]
+                examples += [(sample, kind) for kind in kinds or ["missed"]]
+            elif matched[j] == name:
+                outcome[name]["right_tool"] += 1
+            else:
+                outcome[name]["wrong_tool"] += 1
+                pair = f"{name} -> {matched[j]}"
+                named_as[pair] = named_as.get(pair, 0) + 1
+                examples.append((sample, "wrong_tool"))
     return {
-        "missed_boxes": len(misses),
-        "border_misses": border,
-        "border_boxes": border_n,
-        "small_misses": small,
-        "small_boxes": small_n,
-        "motion_misses_diff_gt_15": motion_miss,
-        "forceps_family_confusions": forceps_wrong,
-        "rare_class_misses": rare_miss,
-        "median_blur_hit": med(blur_hit),
-        "median_blur_miss": med(blur_miss),
-        "median_motion_hit": med(motion_hit),
-        "median_motion_miss": med(motion_miss_vals),
-        "example_images": saved,
+        "boxes": sum(sum(row.values()) for row in outcome.values()),
+        "by_tool": {name: row for name, row in outcome.items() if sum(row.values())},
+        "wrong_names": dict(sorted(named_as.items(), key=lambda kv: -kv[1])),
+        "missed_by_condition": {k: {"missed": m, "boxes": n, "rate": m / n if n else None} for k, (m, n) in conditions.items()},
+        "example_images": _save_examples(examples),
     }
 
 
@@ -354,7 +302,7 @@ def _save_examples(examples) -> list[str]:
     dest = OUT / "failure_cases"
     dest.mkdir(parents=True, exist_ok=True)
     saved, seen = [], set()
-    for sample, kind, _ in examples:
+    for sample, kind in examples:
         if kind in seen:
             continue
         img = cv2.imread(sample["file"])
@@ -365,7 +313,7 @@ def _save_examples(examples) -> list[str]:
             cv2.rectangle(img, (x1, y1), (x2, y2), (0, 180, 0), 2)
             cv2.putText(img, CLASSES[int(lab)], (x1, max(12, y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 180, 0), 1)
         for box, lab, score in zip(sample["pred_boxes"], sample["pred_labels"], sample["pred_scores"]):
-            if float(score) < 0.2:
+            if not float(score) >= 0.2:
                 continue
             x1, y1, x2, y2 = [int(v) for v in box]
             cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 220), 2)
@@ -388,19 +336,6 @@ def plot_confusion(mat: np.ndarray, path: Path) -> None:
     ax.set_ylabel("ground truth")
     ax.set_title("Matched detections at IoU 0.5")
     fig.colorbar(im, ax=ax, fraction=0.046)
-    fig.tight_layout()
-    fig.savefig(path, dpi=120)
-    plt.close(fig)
-
-
-def plot_sweep(rows, path: Path) -> None:
-    fig, ax = plt.subplots(figsize=(6, 4))
-    ax.plot([r["threshold"] for r in rows], [r["precision"] for r in rows], label="precision")
-    ax.plot([r["threshold"] for r in rows], [r["recall"] for r in rows], label="recall")
-    ax.set_xlabel("confidence threshold")
-    ax.set_ylim(0, 1)
-    ax.legend()
-    ax.set_title("Validation operating points")
     fig.tight_layout()
     fig.savefig(path, dpi=120)
     plt.close(fig)
@@ -460,16 +395,51 @@ def write_report(results: dict, path: Path) -> None:
         f"- score × temporal probability, test mAP@0.5: {fmt(g['soft_map50'])}",
         f"- drop boxes whose temporal probability is below 0.5, test mAP@0.5: {fmt(g['hard_map50'])}",
         "",
-        "## Uncertainty",
+        "Macro-F1 averages over the tools that occur in the clip. Frames where a model reported a tool that never occurs:",
         "",
-        f"Threshold selected on validation: {fmt(results['uncertainty']['threshold'])}.",
-        "A frame is uncertain when min(top-box score, temporal probability of that class) is below the threshold. The assistant holds in that state.",
+    ]
+    for name, row in results["presence"].items():
+        alarms = ", ".join(f"{tool} {n}" for tool, n in row["test"]["absent_class_false_alarms"].items()) or "none"
+        lines.append(f"- {name}: {alarms}")
+    gate_result = results["gate"]
+    chosen = gate_result["chosen"]
+    lines += [
+        "",
+        "## Hold gate",
+        "",
+        f"Threshold from validation: {fmt(chosen['threshold'])}" + ("." if chosen["found"] else ", which holds on every frame: no threshold met the rule."),
+        f"Rule: {chosen['rule']}. For this choice, wrong means the named tool was not found at IoU 0.5.",
+        "",
+        "| clip | frames | arm acts on | tool not in the frame | 95% interval |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for split, row in gate_result["splits"].items():
+        used = row["tool_not_in_frame"]
+        interval = "n/a" if used["wrong_rate_95"] is None else " to ".join(fmt(v) for v in used["wrong_rate_95"])
+        lines.append(f"| {split} | {row['frames']} | {used['tracked']} ({fmt(used['coverage'])}) | {used['wrong']} ({fmt(used['wrong_rate'])}) | {interval} |")
+    demo = gate_result["splits"]["test"]["demo"]
+    low, high = demo["wrong_rate_95"] or (None, None)
+    lines += [
+        "",
+        f"The recorded demo uses {demo['threshold']} instead, to show the arm moving. On the test clip that setting acts on "
+        f"{demo['tracked']} frames and names a tool that is not there on {demo['wrong']} of them ({fmt(demo['wrong_rate'])}, 95% interval {fmt(low)} to {fmt(high)}).",
+        "",
+        "![Risk and coverage](gate_report.png)",
+    ]
+    failures = results["failures"]
+    lines += [
         "",
         "## Error analysis",
         "",
-        "```json",
-        json.dumps(results["failures"], indent=2),
-        "```",
+        f"All {failures['boxes']} ground-truth boxes of the test clip, each counted once (IoU 0.5, score at least 0.05).",
+        "",
+        "| tool | right tool | found, wrong name | missed |",
+        "| --- | --- | --- | --- |",
+    ]
+    lines += [f"| {name} | {r['right_tool']} | {r['wrong_tool']} | {r['missed']} |" for name, r in failures["by_tool"].items()]
+    lines += ["", "| condition | missed | boxes | miss rate |", "| --- | --- | --- | --- |"]
+    lines += [f"| {k.replace('_', ' ')} | {r['missed']} | {r['boxes']} | {fmt(r['rate'])} |" for k, r in failures["missed_by_condition"].items()]
+    lines += [
         "",
         "Green boxes in `evaluation/failure_cases/` are ground truth. Red boxes are predictions with score at least 0.2.",
         "",
@@ -507,7 +477,11 @@ def load_or_extract_features(path: Path, splits: dict, dev, cfg: dict, extract_f
     checkpoints. Extracting here lets the committed checkpoints be evaluated as they are.
     """
     if path.exists():
-        return torch.load(path, weights_only=False)
+        feats = torch.load(path, weights_only=True)
+        for split in ("val", "test"):
+            if len(feats[split]) != len(splits[split]):
+                raise SystemExit(f"{path} has {len(feats[split])} {split} rows for {len(splits[split])} frames. Delete it.")
+        return feats
     if extract_fn is None:
         from surgisense.train_temporal import extract as extract_fn
     size = (cfg["image_height"], cfg["image_width"])
@@ -570,38 +544,20 @@ def main() -> None:
         "soft_map50": detection_metrics(soft, len(CLASSES))["map50"],
         "hard_map50": detection_metrics(hard, len(CLASSES))["map50"],
     }
-    unc = choose_threshold(collected[selected]["val"], probs[("best", "val")], cfg)
-    (OUT / "threshold.json").write_text(json.dumps(_clean(unc), indent=2))
+    rows = {split: gate_rows(collected[selected][split], probs[("best", split)]) for split in ("val", "test")}
+    (OUT / "gate_rows.json").write_text("{\n" + ",\n".join(
+        f'"{split}": [\n' + ",\n".join(json.dumps(r) for r in split_rows) + "\n]" for split, split_rows in rows.items()) + "\n}\n")
+    gate_result = gate_report.write(rows, cfg, OUT)
     mat = confusion(base_samples)
     plot_confusion(mat, OUT / "confusion_matrix.png")
-    plot_sweep(unc["sweep"], OUT / "threshold_sweep.png")
     failures = failure_analysis(base_samples, (cfg["image_height"], cfg["image_width"]))
-    # Hold/track counts on the test clip at the chosen threshold.
-    holds = tracks = 0
-    prev_uncertain = True
-    history = []
-    for sample, prob in zip(base_samples, probs[("best", "test")]):
-        tools = []
-        for box, score, lab in zip(sample["pred_boxes"], sample["pred_scores"], sample["pred_labels"]):
-            if float(score) < 0.05:
-                continue
-            name = CLASSES[int(lab)]
-            tools.append({"name": name, "score": min(float(score), float(prob[int(lab)])), "box": [float(v) for v in box]})
-        presence_map = {CLASSES[c]: float(prob[c]) for c in range(len(CLASSES))}
-        state = build_state(0.0, sample["video"], sample["frame"], tools, presence_map, unc["threshold"], history, prev_uncertain)
-        cmd = assistant_command(state.to_dict(), unc["threshold"])
-        prev_uncertain = state.uncertain
-        history = state.history
-        holds += int(cmd["mode"] == "hold")
-        tracks += int(cmd["mode"] == "track")
     results = {
         "hardware": hardware(),
         "selected_detector": selected,
         "detectors": detectors,
         "presence": presence,
         "gating": gating,
-        "uncertainty": unc,
-        "assistant_on_test": {"hold_frames": holds, "track_frames": tracks},
+        "gate": gate_result,
         "failures": failures,
         "confusion_matrix": mat.tolist(),
     }

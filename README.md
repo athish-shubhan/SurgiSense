@@ -1,91 +1,65 @@
 # SurgiSense
 
-Research and simulation only: this is not a clinical device and has not been evaluated on patients or in an operating room.
+Research and simulation only. This is not a clinical device and has not been evaluated on patients or in an operating room.
 
-SurgiSense finds surgical tools in 1 fps endoscopic clips, estimates which tools are present over a short window, and publishes that state on ROS 2. If the confidence is below a threshold chosen on the validation clip, a two-link MuJoCo arm holds. Otherwise it moves to a fixed posture for the top tool. The postures are labels for the simulator, not surgical motions.
-
-Measured on the public SurgVU tool clips, Apple M1, PyTorch 2.14. The augmented detector was selected because its validation mAP@0.5 was 0.321, against 0.286 with no augmentation. On the held-out clip that order reverses: 0.241 versus 0.304. A 16-frame GRU beat a linear presence head on the test clip (macro-F1 0.294 versus 0.234) by a small margin on validation (0.493 versus 0.491). Using the GRU to rescale detections lowered test mAP@0.5 from 0.241 to 0.226. Details and per-class numbers are in `docs/research.md`.
-
-Sequential inference on the test clip, batch 1, MPS, 863 frames after a warmup of 8: 67.1 ms/frame (14.9 FPS). The ROS replay of that log stepped the MuJoCo arm for all 871 frames: 417 track, 454 hold. Hold frames do not move the joints.
+SurgiSense finds surgical tools in endoscopic video, decides which tool it is looking at, and tells a small simulated arm whether to act or hold still. The project asks one question: **when is the vision confident enough to let the arm move?**
 
 ![Replay of the test-clip log](evaluation/replay.gif)
 
-*Replay of 230 frames of the held-out clip, from `evaluation/inference/predictions.jsonl` (`python -m surgisense replay`). Left: the detector's boxes. Top right: the confidence the arm acts on against the 0.35 hold threshold, shaded where the arm holds. Bottom right: the temporal model's tool presence. The endoscope frames are not shown because the SurgVU terms do not allow redistributing them, so the boxes are drawn on an empty frame.*
+*230 frames of the held-out clip. Left: detected boxes. Top right: confidence against the demo threshold of 0.35, shaded where the arm holds. Bottom right: which tools the temporal model sees. The SurgVU video itself is not shown, so boxes are drawn on an empty frame. The log acts on 417 frames, the table below on 410, because `infer` decodes the video itself.*
+
+## Result: no safe threshold was found, so the arm always holds
+
+The arm may act only above a confidence threshold chosen on a validation clip. An action is wrong if the named tool is not found where the detector says it is (IoU 0.5). A threshold passes if the upper end of the 95% interval of that error rate is at most 10%, on at least 30 frames from at least 36 blocks of 30 frames.
+
+**No threshold passed.** At 0.35, 20.3% of validation actions are wrong. The validation clip also has only 18 blocks, and even an error-free record needs 36 to show a rate under 10%, so this clip could not have approved any threshold. The calibrated gate therefore holds on every frame, and the target of acting on at least 20% of the held-out clip was missed. (The 10% limit and the 30 frames were fixed before the run. The 36 blocks and the wider intervals were added after it, because the first version accepted a few correct frames as proof. The outcome was the same.)
+
+The demo uses 0.35 so that there is something to watch. **0.35 was not found by the rule and is not a safe setting.** This is how often it names a tool that is not in the picture at all, an easier test than the rule's:
+
+| clip | frames the arm acts on | it names a tool that is not there | 95% interval |
+| --- | --- | --- | --- |
+| validation (video 4) | 350 of 512 | 1.1% | 0 to 20.6% |
+| held out (video 7) | 410 of 871 | **21.5%** | 6.2 to 40.6% |
+
+The 1.1% looks safe and is not evidence of safety. The tool the gate names is in the picture on 96% of all validation frames, and the needle driver is there on 469 of 469 frames where it is chosen, so naming it there cannot be wrong. On video 7 it is there on 0 of 126, and 85 of the 88 wrong actions name it. A clip where the wrong answer happens to be right cannot reveal this error. The 88 are not independent either: 63 fall in one stretch of 90 frames, which is why the interval is wide. Video 4 also made every other choice, so 1.1% is optimistic.
+
+![Error rate against how often the arm acts](evaluation/gate_report.png)
+
+`PYTHONPATH=src .venv/bin/python -m surgisense gate-report` rebuilds this from the committed per-frame rows in a few seconds, with no video, GPU or model.
+
+## Temporal model
+
+A 16-frame GRU beat a single-frame linear head on the held-out clip (macro-F1 0.515 against 0.352). Its main failure, on 871 frames: it reports cadiere forceps on 579 (linear head: 179) and needle driver on 104 (linear head: 9), and neither is ever there. Detector, combining and speed results: [docs/research.md](docs/research.md) and [evaluation/report.md](evaluation/report.md).
+
+## How the arm is kept from moving on bad input
+
+The arm runs on its own 50 Hz clock. It applies the threshold itself and holds when no usable message was sent within the last 0.25 s, the confidence is low or not a number, or a message cannot be read ([all rules](docs/architecture.md#hold-rules)). One shared clock is assumed; an age down to -0.05 s counts as 0. In the simulated run it moved at most 0.16 rad while braking and was back within a second.
+
+The same classes run inside three ROS 2 nodes (`ros2/`). **The ROS version has not been run since this control code was rewritten**: there is no ROS on the machine used. What is measured here is the simulation without ROS.
+
+## Run it
+
+Python 3.12. The tests need no video, GPU or ROS:
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+export PYTHONPATH=src PYTORCH_ENABLE_MPS_FALLBACK=1
+.venv/bin/python -m surgisense simulate --name stall --stall-after 300   # camera cut for 2 s
+```
+
+The public clips (164 MB) refused downloads on 24 December 2026 (HTTP 403). [How to repeat the measurements](docs/research.md#repeating-the-measurements).
 
 ## Data
 
-[SurgVU](https://storage.googleapis.com/isi-surgvu/cat1_test_set_public.zip) publishes seven tool clips (about 164 MB) and a separate label zip. Both download with no registration. The full training archive is about 344 GB and is not used. The case-level `tasks.csv` / `tools.csv` files in the label zip do not match these seven clip ids, so phase labels are not trained. Presence labels come from the boxes.
+[SurgVU](https://storage.googleapis.com/isi-surgvu/cat1_test_set_public.zip) publishes seven tool clips at 1 fps, split by video, so no frame is in two splits: train on videos 1, 2, 3, 5, 6 (3795 frames), validate on 4 (512), test on 7 (871).
 
-The clips are someone else's dataset, released under the SurgVU terms, which apply to any use of the data and to models trained on it (check the dataset's download page for the licence before reusing it). Cite the dataset as: A. Zia, M. Berniker, R. Nespolo, X. Zhang, C. Perreault et al., "Surgical Visual Understanding (SurgVU) Dataset", arXiv:2501.09209, 2025 (Intuitive Surgical). This repo does not redistribute the video, the extracted frames, or overlays drawn on those frames. `download` fetches them into `data/raw/`, which is gitignored.
-
-Split by video, so no frame is in two splits:
-
-| split | videos | frames | tools in the boxes |
-| --- | --- | --- | --- |
-| train | 1, 2, 3, 5, 6 | 3795 | six tools; no vessel sealer |
-| val | 4 | 512 | cadiere forceps, needle driver |
-| test | 7 | 871 | bipolar forceps, monopolar curved scissor, clip applier, vessel sealer |
-
-Stored frames are 640×512. The network sees 320×256. Metrics are computed at 320×256. Drawings scale the boxes back.
-
-Validation and test do not share tools, so the two mAP numbers are not the same measurement. Selection still uses validation only.
-
-## Models
-
-Detector: MobileNetV3-Small cut at stride 16, then a 3×3 layer (128 channels) and a 1×1 head for objectness, class, and one box. Focal loss on objectness, cross-entropy on occupied cells, CIoU on boxes. ImageNet init, AdamW, 8 epochs, batch 8, seed 7. One run without augmentation, one with horizontal flip and color jitter.
-
-Temporal: frozen MobileNetV3-Small pooled features. A linear head, and a GRU (hidden 128) at window 4 and window 16. The higher validation macro-F1 is kept. Window 16 won. Window 4 was worse than the linear head on validation (0.422) and was not run on the test clip.
-
-Confidence for the arm is `min(top box score, temporal probability of that class)`. The validation sweep in `evaluation/threshold.json` picked 0.35.
-
-## Tests
-
-The tests use synthetic tensors and need no SurgVU download, no GPU and no ROS:
-
-```bash
-python3.10 -m venv .venv
-.venv/bin/python -m pip install -r requirements-dev.txt
-.venv/bin/python -m pytest
-```
-
-Install the dev requirements to run the whole suite (`pip install -r requirements-dev.txt`, which adds `pycocotools`); `tests/test_metrics_reference.py` compares the mAP code with the COCO evaluator on randomized scenes and is skipped if `pycocotools` is missing. They cover the mAP / precision-recall / macro-F1 code against hand-computed cases, box decoding and per-class NMS, the per-video temporal windows (and that training and evaluation build identical windows), the hold/track rule, and the MuJoCo arm. `tests/test_recorded_replay.py` replays the committed `evaluation/inference/predictions.jsonl` through the same context, assistant and arm code the ROS nodes use, and checks the 417 track / 454 hold counts and the logged arm trajectory without a model or ROS. CI (`.github/workflows/tests.yml`) runs pyflakes and the suite on every push and pull request, on Linux with CPU-only PyTorch.
-
-## Reproduce
-
-Python 3.10. ROS 2 Jazzy is only needed for the topic demo; it lives in `.rosenv` and is not part of training.
-
-```bash
-python3.10 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-export PYTHONPATH=src MPLCONFIGDIR=$PWD/.mpl PYTORCH_ENABLE_MPS_FALLBACK=1
-.venv/bin/python -m surgisense download
-.venv/bin/python -m surgisense preprocess
-.venv/bin/python -m surgisense explore
-.venv/bin/python -m surgisense train-detector --no-augment --tag baseline
-.venv/bin/python -m surgisense train-detector --tag aug
-.venv/bin/python -m surgisense train-temporal
-.venv/bin/python -m surgisense evaluate
-.venv/bin/python -m surgisense infer
-.venv/bin/python -m surgisense simulate
-.venv/bin/python -m surgisense dashboard --serve
-bash ros2/run_demo.sh 20
-.venv/bin/python -m pytest
-```
-
-Checkpoints from the recorded runs are in `checkpoints/`, so evaluation and inference can be repeated without training if the clips are downloaded. `evaluate` extracts the frozen features itself when `data/processed/features.pt` is missing; it no longer requires `train-temporal`, which would retrain and overwrite the temporal checkpoints. `evaluate --detectors-only` re-scores just the two detectors, prints the metrics as JSON on stdout (progress goes to stderr, so it pipes into `jq`), writes nothing and needs no ImageNet weights. A CPU re-check of the detector numbers on another machine is in `docs/experiments.md`. The baseline run in `experiments/20260930-024057-baseline` used CPU because that process did not see MPS. Later runs used MPS.
-
-## ROS 2 and the arm
-
-`ros2/run_demo.sh` starts three processes. They only share topics (`std_msgs/String`, best effort):
-
-- `/surgical/perception` replays `evaluation/inference/predictions.jsonl`
-- `/surgical/context` rebuilds the state at the saved threshold
-- `/surgical/assistant` steps the arm on a 50 Hz timer, holds when no context arrived for 0.25 s, and writes `evaluation/ros/assistant_log.json` and `assistant_log_summary.json`. The committed `evaluation/sim_frames/ros_trajectory.json` and the 417 / 454 counts come from the earlier message-driven version of this node. `bash ros2/run_demo.sh 15 --stall-after 300 --stall-seconds 2` injects a perception stall; recorded runs of the timer-driven node are in `evaluation/ros/*_summary.json` (ADR 0001)
-
-On this Mac, Fast DDS stayed at zero subscribers. The script uses CycloneDDS on `lo0` with shared memory off (`ros2/cyclonedds.xml`). The logged backend for the full replay was `mujoco` (MuJoCo 3.3.7). If `mujoco` does not import, the same hold/track rule runs on a kinematic step and the log says `kinematic`.
+The dataset belongs to its authors: A. Zia, M. Berniker, R. Nespolo, X. Zhang, C. Perreault et al., "Surgical Visual Understanding (SurgVU) Dataset", arXiv:2501.09209, 2025. No licence text was found with the download, so check the terms with them before reusing the data or the checkpoints trained on it. This repository contains no video or frames.
 
 ## Limits
 
-Seven clips. Vessel sealer has 13 boxes, all in the test clip, and both detectors score AP@0.5 of 0 on it. Augmentation helped validation and hurt the test clip. Temporal gating did not help detection mAP. Nothing here is a clinical device, and the arm does not operate on tissue.
-
-`docs/architecture.md` is the layout. `docs/adr/` has two longer decision records (the control loop and watchdog; faster post-processing and a pycocotools-checked mAP). `docs/decisions.md` is why the detector, the GRU, and CycloneDDS were chosen. `docs/experiments.md` points at the run records.
+- **One validation clip and one test clip, and they share no tools.** A threshold cannot be calibrated well on two tools and trusted on four others. Leave-one-video-out would be the next experiment; it needs 14 training runs and was not done.
+- **Video 7 is no longer unseen.** Its results were known before the gate rule was written. The rule was not tuned on it, but it is not a fresh test.
+- Vessel sealer appears only in the test clip (13 boxes), so neither detector could learn it.
+- The postures are labels for the simulator, not surgical motions, and the arm touches nothing.

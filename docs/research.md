@@ -2,7 +2,7 @@
 
 Question: on a leakage-safe split of real endoscopic clips, can a small detector localize surgical tools, and does a short temporal model improve tool presence enough to change an uncertainty-gated assistant?
 
-The answer from this machine is mixed. The detector learns the tools it sees. The temporal model improves presence on the held-out clip and reduces flicker. The augmentation that wins validation does not win the test clip. Gating detections with the temporal score does not raise detection mAP. The assistant still holds when confidence is low, and that hold is visible on the simulated arm.
+The answer from this machine is mixed. The detector learns the tools it sees. The temporal model improves presence on the held-out clip and reduces flicker. The augmentation that wins validation does not win the test clip. Gating detections with the temporal score does not raise detection mAP. No confidence threshold was safe enough on the validation clip to let the arm act, and the held-out clip shows that caution was right.
 
 ## Data
 
@@ -28,7 +28,7 @@ Ablation: the same schedule with and without horizontal flip and photometric jit
 
 Temporal model: a frozen MobileNetV3-Small pool (576-d) and either a linear classifier or a GRU (hidden 128) over 4 or 16 frames. Binary cross-entropy with positive class weights. The GRU with the higher validation macro-F1 is kept. Feature extraction took 96.7 seconds.
 
-Uncertainty: confidence is the minimum of the top detection score and the temporal probability of that class. The threshold is the lowest value on the validation clip with precision at least 0.75 and at least 30 frames. That sweep selected 0.35. Below it, the assistant holds. At or above it, the assistant commands a fixed posture for the dominant tool. Those postures are not surgical motions.
+Uncertainty: confidence is the minimum of the top detection score and the temporal probability of that class. The threshold is the lowest value on the validation clip where the 95% upper bound of the error rate is at most 10%, on at least 30 frames. After the run (25 Dec) one condition was added: the frames must come from at least 36 blocks, and the upper end of every interval is now at least the exact binomial bound with a whole block as one trial (with no errors, 1 - 0.025^(1/blocks)), because a bootstrap over a few blocks with few errors is far too narrow. Validation has 18 blocks, so it cannot pass. An error here means the named tool was not found at IoU 0.5. The lower end is a bootstrap over blocks of 30 consecutive frames, because neighbouring frames are nearly copies. That leaves only 18 blocks in validation and 30 in the test clip, and the lowest of 19 thresholds is taken without a correction for having tried several, so the intervals are rough. If no value qualifies, the gate always holds. Below the threshold the assistant holds; at or above it, it commands a fixed posture for the top tool. Those postures are not surgical motions.
 
 ## Detection
 
@@ -48,17 +48,16 @@ Test AP@0.5 by class, classes with at least one test box:
 | clip applier | 141 | 0.072 | 0.022 |
 | vessel sealer | 13 | 0.000 | 0.000 |
 
-Augmentation raised validation mAP, which is the selection rule, and lowered test mAP. The drop is concentrated on the monopolar curved scissor and the clip applier. Vessel sealer is undetected by both models. Bipolar forceps is essentially unchanged.
+Augmentation raised validation mAP, which is the selection rule, and lowered test mAP. The drop is concentrated on the monopolar curved scissor and the clip applier. Vessel sealer is undetected by both models. On validation the needle driver alone decided the choice, because cadiere AP is about 0 for both. Bipolar forceps is essentially unchanged.
 
 ## Presence
 
 | model | val macro-F1 | test macro-F1 | test segment IoU | predicted flicker | ground-truth flicker |
 | --- | --- | --- | --- | --- | --- |
-| linear frame head | 0.491 | 0.234 | 0.194 | 0.053 | 0.004 |
-| GRU, window 4 | 0.422 |  |  |  |  |
-| GRU, window 16 | 0.493 | 0.294 | 0.239 | 0.019 | 0.004 |
+| linear frame head | 0.982 | 0.352 | 0.194 | 0.053 | 0.004 |
+| GRU, window 16 | 0.986 | 0.515 | 0.239 | 0.019 | 0.004 |
 
-Window 4 is worse than the frame head on validation, so it is not selected. Window 16 is the selected temporal model. Its validation margin over the frame head is 0.002 macro-F1. On the test clip the margin is larger (0.294 vs 0.234), and predicted flicker falls from 0.053 to 0.019. Ground-truth flicker on that clip is 0.004, so the GRU is steadier than the frame head and still flickers more than the labels.
+Macro-F1 averages over the tools that occur in the clip. It does not show tools reported when they are never there: on the test clip the GRU reports cadiere forceps on 579 of 871 frames, the frame head on 179. A 4-frame GRU was worse than the frame head on validation during training, so it was not selected. The 16-frame GRU leads the frame head by only 0.004 on validation. On the test clip the margin is larger, and predicted flicker falls from 0.053 to 0.019. Ground-truth flicker on that clip is 0.004, so the GRU is steadier than the frame head and still flickers more than the labels.
 
 Using the GRU to rescale or drop detector boxes does not help localization of the selected detector:
 
@@ -68,17 +67,30 @@ Using the GRU to rescale or drop detector boxes does not help localization of th
 
 ## Uncertainty and the arm
 
-On the test clip, with the augmented detector and the 16-frame GRU, the dataset loader counts 461 hold frames and 410 track frames. Sequential inference on `7_fps1.mp4` counts 454 hold and 417 track. ROS 2 replay of that inference log matches the video count: 417 track, 454 hold, backend `mujoco`, 871 messages received. Consecutive hold frames keep the same joint position (0 changes in the ROS trajectory).
+No threshold met the rule on the validation clip. At 0.60 there were 7.3% errors on 55 frames, with an upper end of 33%. From 0.65 up there were no errors, on fewer than 30 frames, and an upper end of about 31% or more.
 
-The assistant node now steps the arm on its own 50 Hz timer and holds when no new context arrived for 0.25 s (ADR 0001). Recorded runs of that version are in `evaluation/ros/` (`nominal_summary.json`, `stall_summary.json`). The replay counts above come from the earlier message-driven node and `evaluation/sim_frames/ros_trajectory.json`; `tests/test_recorded_replay.py` reproduces them offline.
+The target set before the run was at most 10% wrong tools while acting on at least 20% of the test clip. A gate that always holds acts on 0%, so **that target was missed**. It could not have been met by another threshold either: on the test clip, none of the thresholds tried acts on 20% of frames with less than 19% wrong.
 
-The operating threshold 0.35 comes from the validation sweep in `evaluation/threshold.json`.
+| threshold | validation: acts on | tool not in frame | test: acts on | tool not in frame | 95% interval |
+| --- | --- | --- | --- | --- | --- |
+| 0.20 | 98% | 3.4% | 81% | 19.6% | 8.1 to 38.2% |
+| 0.35 (demo) | 68% | 1.1% | 47% | 21.5% | 6.2 to 40.6% |
+| 0.50 | 27% | 0% | 23% | 19.8% | 4.3 to 40.6% |
+| 0.60 | 11% | 0% | 11% | 5.2% | 0 to 31.2% |
+
+At 0.35 all 88 wrong commands on the test clip name tools it does not contain: needle driver 85 times, cadiere forceps 3 times. Those are the two tools of the validation clip, where naming them is nearly always right. So validation could not reveal this error.
+
+These counts read stored frames. `infer` decodes the video itself and gets slightly different confidences: 417 track and 454 hold at 0.35, against 410 and 461.
+
+In simulation (`evaluation/simulation/`) the arm moved at most 0.16 rad after a hold began and was back at the stopping point within a second. With the camera cut for two seconds, the watchdog held until frames returned.
 
 ## Errors
 
-On the test clip, at IoU 0.5 and score 0.05, 326 ground-truth boxes are missed. Of those, 202 are confusions inside the forceps family, 112 coincide with frame-to-frame intensity change above 15, 16 touch the image border (101 border boxes exist), 8 are smaller than 32 px on the original frame (13 such boxes exist), and 41 are rare-class misses (clip applier, vessel sealer, grasping retractor). Median Laplacian variance is 982 on hits and 982 on misses, so blur does not separate them. Median motion is 12.8 on hits and 13.1 on misses.
+At IoU 0.5 and score 0.05, each of the 1584 test boxes is counted once: 940 found with the right name, 318 found with the wrong name, 326 missed. Most wrong names (207) are on bipolar forceps. The clip applier is found with the right name 4 times in 141.
 
-Example overlays, green ground truth and red predictions, are written to `evaluation/failure_cases/` by `evaluate`. They contain SurgVU frames, so that folder is gitignored and not published.
+Small boxes are missed most (8 of 13 under 32 px, against 20% of the rest). Touching the image border and fast motion make little difference: 16% and 21% missed, against 21% and 21% without. `evaluation/report.md` has the tables.
+
+`evaluate` also writes example overlays to `evaluation/failure_cases/`. They contain SurgVU frames, so that folder is not in git.
 
 ## Speed
 
@@ -86,13 +98,17 @@ Sequential pass over video 7 on MPS, batch 1, resolution of the file 512×640, n
 
 | stage | ms |
 | --- | --- |
-| preprocess | 2.8 |
-| detector | 9.7 |
-| temporal encoder and GRU | 22.3 |
-| decode and NMS | 32.2 |
-| total | 67.1 (14.9 FPS) |
+| preprocess | 1.4 |
+| detector | 5.7 |
+| temporal encoder and GRU | 13.6 |
+| decode and NMS | 1.8 |
+| total | 22.5 (44 frames per second) |
 
-Peak RSS was 477 MB. MPS allocation after the pass was 6.7 MB. These are one measured pass, not a multi-run benchmark.
+The 95th percentile of the total is 23.9 ms. Peak memory was 601 MB. This is one measured pass, not a repeated benchmark. An earlier pass took 67.1 ms, before NMS moved to the CPU (ADR 0002).
+
+## Repeating the measurements
+
+The public clips are 164 MB. On 24 December 2026 their link refused downloads (HTTP 403). With your own copy of `cat1_test_set_public.zip` in `data/raw/`, set `PYTHONPATH=src PYTORCH_ENABLE_MPS_FALLBACK=1` and run `python -m surgisense` with `download`, `preprocess`, `evaluate`, `infer --threshold 0.35`, then `dashboard --serve`. `train-detector` (`--no-augment --tag baseline`, or `--tag aug`) and `train-temporal` retrain and overwrite the checkpoints. `bash ros2/run_demo.sh 20` needs ROS 2 Jazzy with CycloneDDS, numpy and optionally mujoco in `.rosenv`.
 
 ## Limits
 

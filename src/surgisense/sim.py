@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import numpy as np
 
+# Without angle="radian" MuJoCo reads the joint ranges as degrees, which pins the arm near zero.
+# dampratio="1" gives each position servo critical damping. The links are light, so that damping is stiff:
+# with the default explicit integrator the simulation diverges at this timestep.
 XML = """
 <mujoco>
-  <option timestep="0.01" gravity="0 0 0"/>
+  <compiler angle="radian"/>
+  <option timestep="0.01" gravity="0 0 0" integrator="implicitfast"/>
   <worldbody>
     <body name="base">
       <joint name="j1" type="hinge" axis="0 0 1" range="-2 2" limited="true"/>
@@ -18,17 +22,11 @@ XML = """
     </body>
   </worldbody>
   <actuator>
-    <position name="a1" joint="j1" kp="20" ctrlrange="-2 2"/>
-    <position name="a2" joint="j2" kp="20" ctrlrange="-2.5 2.5"/>
+    <position name="a1" joint="j1" kp="20" dampratio="1" ctrlrange="-2 2"/>
+    <position name="a2" joint="j2" kp="20" dampratio="1" ctrlrange="-2.5 2.5"/>
   </actuator>
 </mujoco>
 """
-
-
-def integrate(q: np.ndarray, target: np.ndarray | None, gain: float = 0.25) -> np.ndarray:
-    if target is None:
-        return q.copy()
-    return q + gain * (np.asarray(target, dtype=np.float64) - q)
 
 
 class ArmSim:
@@ -37,37 +35,36 @@ class ArmSim:
     def __init__(self, backend: str = "auto"):
         self.q = np.zeros(2, dtype=np.float64)
         self.backend = "kinematic"
-        self._model = None
-        self._data = None
-        self._mujoco = None
+        self._held: np.ndarray | None = None  # where the current hold began
         if backend == "kinematic":
             return
         try:
             import mujoco
-
-            self._mujoco = mujoco
-            self._model = mujoco.MjModel.from_xml_string(XML)
-            self._data = mujoco.MjData(self._model)
-            self.backend = "mujoco"
-        except Exception:
+        except ImportError:
             if backend == "mujoco":
                 raise
-            self.backend = "kinematic"
+            return
+        self._mujoco = mujoco
+        self._model = mujoco.MjModel.from_xml_string(XML)
+        self._data = mujoco.MjData(self._model)
+        self.backend = "mujoco"
 
     def step(self, target: list[float] | None, n: int = 8) -> np.ndarray:
+        """Advance n timesteps towards `target`, or hold the position the arm had when the hold began.
+
+        In MuJoCo a hold is a servo command like any other: a moving arm needs a moment to brake.
+        """
+        if target is None:
+            if self._held is None:
+                self._held = self.q.copy()
+            goal = self._held
+        else:
+            self._held = None
+            goal = np.asarray(target, dtype=np.float64)
         if self.backend == "mujoco":
-            if target is None:
-                # Drop residual velocity. Hold means the joint position stays.
-                self._data.qvel[:] = 0
-                self._data.ctrl[:] = self._data.qpos[:2]
-                self._mujoco.mj_forward(self._model, self._data)
-                self.q = self._data.qpos[:2].copy()
-                return self.q.copy()
-            self._data.ctrl[:] = np.asarray(target, dtype=np.float64)
-            for _ in range(n):
-                self._mujoco.mj_step(self._model, self._data)
+            self._data.ctrl[:] = goal
+            self._mujoco.mj_step(self._model, self._data, n)
             self.q = self._data.qpos[:2].copy()
-            return self.q.copy()
-        for _ in range(n):
-            self.q = integrate(self.q, None if target is None else np.asarray(target, dtype=np.float64), gain=0.25)
+        else:
+            self.q = goal + (self.q - goal) * 0.75**n
         return self.q.copy()

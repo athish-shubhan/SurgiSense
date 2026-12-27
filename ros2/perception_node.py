@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import time
+import uuid
 from pathlib import Path
 
 
@@ -51,12 +52,13 @@ def main() -> None:
             break
     print(f"publishing {len(rows)} frames to {pub.get_subscription_count()} subscribers", flush=True)
     period = 1.0 / args.rate
+    session = uuid.uuid4().hex  # tells a restarted process from a late message of the old one
     for sent, i in enumerate(publish_order(len(rows), args.swap_every)):
         if args.stall_after and sent == args.stall_after:
             print(f"stalling {args.stall_seconds}s after {sent} frames", flush=True)
             time.sleep(args.stall_seconds)
         msg = String()
-        msg.data = json.dumps({**rows[i]["state"], "published_at": time.time()})
+        msg.data = json.dumps({**rows[i]["state"], "session": session, "seq": i, "published_at": time.time()})
         pub.publish(msg)
         time.sleep(period)
     node.destroy_node()

@@ -2,8 +2,8 @@
 
 The arm steps on its own 50 Hz timer, as a real controller would. Each tick
 it tracks the latest accepted command, or holds when that command is
-uncertain, when no context has arrived for --stale-after seconds, or before
-the first message. Reordered and duplicate frames are dropped.
+uncertain or unreadable, when no fresh context has arrived for --stale-after
+seconds, or before the first message. See surgisense.context.Controller.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from surgisense.context import HOLD, Watchdog, assistant_command
+from surgisense.context import Controller
 from surgisense.sim import ArmSim
 
 
@@ -29,9 +29,13 @@ def main() -> None:
 
     p = argparse.ArgumentParser()
     p.add_argument("--stale-after", type=float, default=0.25)
+    p.add_argument("--threshold", type=float)
     p.add_argument("--control-hz", type=float, default=50.0)
     p.add_argument("--log", default="evaluation/ros/assistant_log.json")
     args = p.parse_args()
+    threshold = args.threshold
+    if threshold is None:
+        threshold = json.loads(Path("evaluation/threshold.json").read_text())["threshold"]
 
     qos = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT, history=HistoryPolicy.KEEP_LAST, depth=20)
     rclpy.init()
@@ -40,37 +44,29 @@ def main() -> None:
     sim = ArmSim()
     period = 1.0 / args.control_hz
     substeps = max(1, round(period / sim.timestep))
-    watchdog = Watchdog(timeout_s=args.stale_after)
-    command = {**HOLD, "reason": "startup", "frame": None}
+    controller = Controller(args.stale_after, threshold)
+    watchdog = controller.watchdog
     ticks: list[dict] = []
     latency_ms: list[float] = []
     stale_events: list[dict] = []
     t0 = time.monotonic()
     context_rejected = 0
-    accepted = 0
     node.get_logger().info(f"arm backend {sim.backend}, {args.control_hz:.0f} Hz, stale after {args.stale_after}s")
 
     def on_msg(msg: String) -> None:
-        nonlocal command, context_rejected, accepted
-        state = json.loads(msg.data)
-        context_rejected = max(context_rejected, int(state.get("context_rejected") or 0))
-        if not watchdog.accept(state["video"], state["frame"], time.monotonic()):
-            return
-        accepted += 1
-        if "published_at" in state:
-            latency_ms.append((time.time() - state["published_at"]) * 1000)
-        cmd = assistant_command(state, 0.0)  # context already applied the threshold
-        command = {**cmd, "frame": state["frame"]}
+        nonlocal context_rejected
+        age = controller.on_message(msg.data, time.monotonic(), time.time())
+        if age is not None:
+            latency_ms.append(age * 1000)
+            context_rejected = max(context_rejected, int(json.loads(msg.data).get("context_rejected") or 0))
 
     def tick() -> None:
         now = time.monotonic()
-        cmd = command
-        if watchdog.last_seen is not None and watchdog.stale(now):
-            if ticks and ticks[-1]["reason"] != "stale":
-                stale_events.append(
-                    {"t": now - t0, "frame": watchdog.last_frame, "silent_ms": (now - watchdog.last_seen) * 1000}
-                )
-            cmd = {**HOLD, "reason": "stale", "frame": command["frame"]}
+        cmd = controller.tick(now)
+        if cmd["reason"] == "stale" and ticks and ticks[-1]["reason"] != "stale":
+            stale_events.append(
+                {"t": now - t0, "frame": cmd["frame"], "silent_ms": (now - watchdog.last_seen) * 1000}
+            )
         q = sim.step(cmd["joints"], n=substeps)
         row = {"t": now - t0, "frame": cmd["frame"], "mode": cmd["mode"], "reason": cmd["reason"], "q": [float(v) for v in q]}
         ticks.append(row)
@@ -90,13 +86,13 @@ def main() -> None:
     except (KeyboardInterrupt, SystemExit, ExternalShutdownException):
         pass
     finally:
-        write_log(Path(args.log), sim.backend, args, ticks, latency_ms, stale_events, accepted, watchdog.rejected + context_rejected)
+        write_log(Path(args.log), sim.backend, args, ticks, latency_ms, stale_events, controller, context_rejected)
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
 
 
-def write_log(path, backend, args, ticks, latency_ms, stale_events, accepted, rejected) -> None:
+def write_log(path, backend, args, ticks, latency_ms, stale_events, controller, context_rejected) -> None:
     q = np.asarray([t["q"] for t in ticks]) if ticks else np.zeros((0, 2))
     moved = np.abs(np.diff(q, axis=0)).max(axis=1) if len(q) > 1 else np.zeros(0)
     # Motion on a tick is attributed to that tick's command.
@@ -111,8 +107,9 @@ def write_log(path, backend, args, ticks, latency_ms, stale_events, accepted, re
         "stale_after_s": args.stale_after,
         "ticks": len(ticks),
         "ticks_by_reason": reasons,
-        "frames_accepted": accepted,
-        "frames_rejected_out_of_order": rejected,
+        "frames_accepted": controller.accepted,
+        "frames_rejected": controller.watchdog.rejected + context_rejected,
+        "messages_unreadable": controller.invalid,
         "max_joint_change_on_hold_ticks": max(hold_motion, default=0.0),
         "stale_events": stale_events,
         "perception_to_assistant_ms": {

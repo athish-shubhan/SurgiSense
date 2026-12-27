@@ -25,7 +25,10 @@ temporal:
   lr: 0.001
   weight_decay: 0.0001
 uncertainty:
-  # Filled from the validation sweep. 0.5 is only the fallback before that file exists.
-  threshold: 0.5
-  min_precision: 0.75
+  # The hold threshold is the lowest one that keeps the 95% upper bound of the wrong rate
+  # on the validation clip at or below max_wrong_rate. See src/surgisense/gate_report.py.
+  max_wrong_rate: 0.10
   min_frames: 30
+  # Only for the recorded demo, because a gate that always holds shows nothing. Not a safe setting:
+  # evaluation/report.md gives its error rate.
+  demo_threshold: 0.35

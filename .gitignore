@@ -17,3 +17,5 @@ evaluation/inference/overlay.mp4
 evaluation/ros_smoke/
 evaluation/predictions/
 evaluation/inference/index.html
+# Optimizer state, only needed to resume a run.
+checkpoints/*_last.pt

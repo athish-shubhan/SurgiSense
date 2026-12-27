@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 import torch
 
-from surgisense.context import assistant_command, build_state
+from surgisense.context import MIN_SCORE, assistant_command, build_state, tools_from
 from surgisense.data import CLASSES, IMAGENET_MEAN, IMAGENET_STD, load_config
 from surgisense.detector import ToolDetector, predict
 from surgisense.evaluate import load_temporal
@@ -20,7 +20,7 @@ from surgisense.temporal import FeatureEncoder, left_padded_window
 
 
 def _load_detector(path, dev):
-    ckpt = torch.load(path, map_location=dev, weights_only=False)
+    ckpt = torch.load(path, map_location=dev, weights_only=True)
     model = ToolDetector(len(CLASSES), pretrained=False)
     model.load_state_dict(ckpt["model"])
     return model.to(dev).eval(), ckpt
@@ -50,6 +50,7 @@ def main() -> None:
     p.add_argument("--out", default="evaluation/inference")
     p.add_argument("--max-frames", type=int, default=0)
     p.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="auto")
+    p.add_argument("--threshold", type=float, help="hold threshold; default: the calibrated one in evaluation/threshold.json")
     p.add_argument("--no-video", action="store_true", help="skip the overlay video and frame snapshots")
     args = p.parse_args()
     cfg = load_config(args.config)
@@ -68,9 +69,12 @@ def main() -> None:
     if not Path(args.video).exists():
         raise SystemExit(f"missing video {args.video}")
     thr_path = Path("evaluation/threshold.json")
-    threshold = cfg["uncertainty"]["threshold"]
-    if thr_path.exists():
+    if args.threshold is not None:
+        threshold = args.threshold
+    elif thr_path.exists():
         threshold = json.loads(thr_path.read_text())["threshold"]
+    else:
+        raise SystemExit(f"missing {thr_path}. Run evaluate first: the hold threshold comes from the validation clip.")
     model, _ = _load_detector(checkpoint, dev)
     temporal, tckpt = load_temporal(Path(args.temporal), dev)
     encoder = FeatureEncoder(pretrained=True).to(dev)
@@ -110,7 +114,7 @@ def main() -> None:
             det = predict(
                 pred,
                 (cfg["image_height"], cfg["image_width"]),
-                score_thresh=0.05,
+                score_thresh=MIN_SCORE,
                 nms_iou=cfg["nms_iou"],
                 max_det=cfg["max_det"],
             )[0]
@@ -131,16 +135,7 @@ def main() -> None:
             if dev.type == "mps":
                 torch.mps.synchronize()
         t_temporal = time.perf_counter()
-        tools = []
-        for box, score, lab in zip(det["boxes"], det["scores"], det["labels"]):
-            name = CLASSES[int(lab)]
-            tools.append(
-                {
-                    "name": name,
-                    "score": min(float(score), float(prob[int(lab)])),
-                    "box": [float(v) for v in box],
-                }
-            )
+        tools = tools_from(det["boxes"], det["scores"], det["labels"], CLASSES)
         presence = {CLASSES[c]: float(prob[c]) for c in range(len(CLASSES))}
         latency = {
             "preprocess_ms": (t_pre - t_read) * 1000,
@@ -162,7 +157,7 @@ def main() -> None:
             continue
         vis = frame.copy()
         for tool in tools:
-            if tool["score"] < 0.2:
+            if not tool["score"] >= 0.2:
                 continue
             x1, y1, x2, y2 = [int(v) for v in tool["box"]]
             cv2.rectangle(vis, (x1, y1), (x2, y2), (0, 0, 220), 2)
@@ -196,6 +191,7 @@ def main() -> None:
         "checkpoint": checkpoint,
         "temporal": args.temporal,
         "threshold": threshold,
+        "threshold_source": "command line" if args.threshold is not None else "validation",
         "device": str(dev),
         "resolution": [height, width],
         "batch_size": 1,

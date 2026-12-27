@@ -112,10 +112,12 @@ def main() -> None:
     ckpt_dir = Path("checkpoints")
     ckpt_dir.mkdir(exist_ok=True)
     if args.resume:
-        ckpt = torch.load(args.resume, map_location=dev, weights_only=False)
+        ckpt = torch.load(args.resume, map_location=dev, weights_only=True)
         model.load_state_dict(ckpt["model"])
         if "optimizer" in ckpt:
             opt.load_state_dict(ckpt["optimizer"])
+        if "scheduler" in ckpt:
+            sched.load_state_dict(ckpt["scheduler"])
         start = int(ckpt.get("epoch", 0)) + 1
         best = float(ckpt.get("best_map50", -1))
         print(f"resumed at epoch {start}")
@@ -141,6 +143,7 @@ def main() -> None:
         last = {
             "model": model.state_dict(),
             "optimizer": opt.state_dict(),
+            "scheduler": sched.state_dict(),
             "epoch": epoch,
             "best_map50": best,
             "classes": CLASSES,
@@ -151,7 +154,7 @@ def main() -> None:
         torch.save(last, ckpt_dir / f"detector_{args.tag}_last.pt")
         if val["map50"] >= best:
             torch.save(
-                {k: v for k, v in last.items() if k != "optimizer"},
+                {k: v for k, v in last.items() if k not in ("optimizer", "scheduler")},
                 ckpt_dir / f"detector_{args.tag}_best.pt",
             )
     elapsed = time.perf_counter() - t0

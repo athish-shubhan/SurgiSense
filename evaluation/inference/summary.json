@@ -6,20 +6,43 @@
   "checkpoint": "checkpoints/detector_aug_best.pt",
   "temporal": "checkpoints/temporal_best.pt",
   "threshold": 0.35,
+  "threshold_source": "command line",
   "device": "mps",
   "resolution": [
     512,
     640
   ],
   "batch_size": 1,
-  "preprocess_ms": 2.8314217622567246,
-  "detector_ms": 9.722551880625582,
-  "temporal_ms": 22.324750646723537,
-  "model_ms": 32.04730252734912,
-  "post_ms": 32.21237471345127,
-  "total_ms": 67.09109900305711,
-  "fps": 14.905106860068479,
-  "max_rss_mb": 477.40625,
+  "preprocess_ms": 1.4048157066954214,
+  "detector_ms": 5.709422808664588,
+  "temporal_ms": 13.641771636273996,
+  "model_ms": 19.35119444493858,
+  "post_ms": 1.7522461276814645,
+  "total_ms": 22.508256279315468,
+  "fps": 44.42814172677496,
+  "percentiles_ms": {
+    "detector_ms": {
+      "p50": 5.681125010596588,
+      "p95": 6.161341107508633,
+      "p99": 6.405599997378886
+    },
+    "post_ms": {
+      "p50": 1.7571249918546528,
+      "p95": 1.9255753082688898,
+      "p99": 2.0149129230412655
+    },
+    "temporal_ms": {
+      "p50": 13.656583992997184,
+      "p95": 14.555787203426007,
+      "p99": 15.145497585472185
+    },
+    "total_ms": {
+      "p50": 22.495333003462292,
+      "p95": 23.908229210064746,
+      "p99": 24.88697507622419
+    }
+  },
+  "max_rss_mb": 600.9375,
   "mps_allocated_mb": 6.736572265625,
   "hold_frames": 454,
   "track_frames": 417
